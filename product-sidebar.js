@@ -1492,7 +1492,7 @@ $(document).ready(async function () {
     if(shippingPolicy?.localOnly&&!force)return;
     $deliveryBtn.find('.wl-method-label').text('Delivery / Ship');
     shippingPolicy=null;
-    $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+    $deliveryBtn.find('.wl-method-rate').text('Rate based on address').show();
     $shippingBadge.text('').hide();
     $shippingTerms.text('').hide();
   }
@@ -1509,13 +1509,15 @@ $(document).ready(async function () {
       let message='',badge='';
       if(p.localOnly){
         $deliveryBtn.find('.wl-method-label').text('Local delivery');
-        $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+        $deliveryBtn.find('.wl-method-rate').text('Rate based on address').show();
         badge='Local Delivery Only';
         message='Woodson local delivery only within our service area; parcel shipping is unavailable. Pickup availability is shown separately. Local delivery charges apply.';
       }else if(data.fresh===true&&p.freeStandard===true){
+        $deliveryBtn.find('.wl-method-rate').text('').hide();
         badge='Free Shipping Eligible';
         message='Free standard shipping on this item to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
       }else if(data.fresh===true&&p.minimumMerchandiseCents===7500){
+        $deliveryBtn.find('.wl-method-rate').text('Standard shipping applies below $75').show();
         badge='Free Shipping on $75+ Orders';
         message='This item ships standard for free with $75+ in total merchandise after discounts, before tax and shipping, to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
       }
