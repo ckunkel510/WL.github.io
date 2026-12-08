@@ -9,6 +9,7 @@ const { RequestError, requestRates } = require("./ups-rates")._internal;
 const { selectFulfillmentClaim, storeFulfillmentClaim, publicOriginBranch } = require("./fulfillment-sessions");
 const { quoteWoodsonDelivery } = require("./woodson-delivery");
 const christmas = require('./christmas-promotion');
+const {approvedRate}=require('./approved-shipping');
 
 const DEFAULT_ORIGINS = [
   "https://webtrack.woodsonlumber.com",
@@ -125,8 +126,8 @@ async function trustedCartWeight(cart, dependencies = {}) {
 function offeredRates(automatic) {
   const protectedResult = applyShippingMinimumToRates(automatic?.result || { rates: [] });
   return (Array.isArray(protectedResult?.rates) ? protectedResult.rates : [])
-    .map((rate) => ({ ...rate, amount: money(rate.amount) }))
-    .filter((rate) => rate.amount > 0 || christmas.promotionalRate(rate));
+    .map((rate) => ({ ...rate, amount: money(rate.amount), serviceName: String(rate.serviceCode)==="03"?"Standard shipping":String(rate.serviceName||"").replace(/^UPS\s+/i,"") }))
+    .filter((rate) => rate.amount > 0 || (christmas.promotionalRate(rate)||approvedRate(rate)));
 }
 
 function groundRate(rates) {
@@ -135,23 +136,24 @@ function groundRate(rates) {
 
 function upsOption(rates) {
   const ground = groundRate(rates);
-  if (!ground || (positive(ground.amount) <= 0 && !christmas.promotionalRate(ground))) return null;
+  if (!ground || (positive(ground.amount) <= 0 && !christmas.promotionalRate(ground)&&!approvedRate(ground))) return null;
   return {
     available: true,
     mode: "ship",
     serviceCode: "03",
-    serviceName: "UPS Ground",
+    serviceName: "Standard shipping",
     amount: money(ground.amount),
     currency: cleanText(ground.currency || "USD", 3),
     billingWeight: positive(ground.billingWeight),
     rates,
+    ownerApproval: approvedRate(ground) ? ground.ownerApproval : null,
     promotion: christmas.promotionalRate(ground) ? ground.promotion : null
   };
 }
 
 function recommendFulfillment({ ups, delivery }) {
   if (ups?.available && !delivery?.available) {
-    return { mode: "ship", label: "Ship via UPS", amount: ups.amount, reason: "ups-only" };
+    return { mode: "ship", label: "Ship to home", amount: ups.amount, reason: "ups-only" };
   }
   if (delivery?.available && !ups?.available) {
     return { mode: "delivery", label: "Woodson Local Delivery", amount: delivery.amount, reason: "delivery-only" };
@@ -162,7 +164,7 @@ function recommendFulfillment({ ups, delivery }) {
   if (money(ups.amount) < money(delivery.amount)) {
     return {
       mode: "ship",
-      label: "Ship via UPS",
+      label: "Ship to home",
       amount: ups.amount,
       reason: "lowest-cost-home-fulfillment"
     };
@@ -197,6 +199,7 @@ async function buildFulfillmentQuote(body, dependencies = {}) {
         requestRates: rateRequest,
         ...(dependencies.getCatalogProducts ? { getCatalogProducts: dependencies.getCatalogProducts } : {})
       };
+      if(dependencies.getShippingPolicies)automaticOptions.getShippingPolicies=dependencies.getShippingPolicies;
       if (dependencies.shippingPolicy) automaticOptions.policy = dependencies.shippingPolicy;
       const automatic = await (dependencies.buildAutomaticShippingQuote || buildAutomaticShippingQuote)({ ...body, shipFrom: carrierOrigin }, automaticOptions);
       packages = automatic.claim?.packages || [];
@@ -206,6 +209,7 @@ async function buildFulfillmentQuote(body, dependencies = {}) {
       promotion = christmas.evaluate(body.promotionCode, cart, automatic.claim?.basis?.productRefs);
       if (promotion.applied && !groundRate(rates)) promotion = { ...promotion, applied: false, reason: 'ground-unavailable' };
       rates = christmas.apply(rates, promotion, cutToShip?.addedCharge);
+      if(promotion.applied)rates=rates.map(rate=>{if(String(rate.serviceCode)!=='03')return rate;const {ownerApproval,...rest}=rate;return rest;});
     } catch (error) {
       upsFailure = cleanText(error?.message || "UPS automatic packing was unavailable.", 180);
       upsIssues = Array.isArray(error?.shippingIssues) ? error.shippingIssues.slice(0, 50) : [];
@@ -222,7 +226,7 @@ async function buildFulfillmentQuote(body, dependencies = {}) {
         await rateRequest({ shipFrom: carrierOrigin, shipTo: body.shipTo, packages: suppliedPackages })
       );
       rates = (Array.isArray(rated?.rates) ? rated.rates : [])
-        .map((rate) => ({ ...rate, amount: money(rate.amount) }))
+        .map((rate) => ({ ...rate, amount: money(rate.amount), serviceName: String(rate.serviceCode)==="03"?"Standard shipping":String(rate.serviceName||"").replace(/^UPS\s+/i,"") }))
         .filter((rate) => rate.amount > 0);
     } catch (error) {
       upsFailure = cleanText(error?.message || "UPS rating was unavailable.", 180);

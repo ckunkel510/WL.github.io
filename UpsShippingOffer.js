@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var BUILD_VERSION = "20261113-merry100-1";
+  var BUILD_VERSION = "20261208-approved-shipping-1";
   var HOLIDAY_CODE_KEY = 'wl_christmas_shipping_code_2026';
   var HOLIDAY_END = Date.parse('2026-12-06T00:00:00-06:00');
   var RATE_URL = "https://wl-upsrates.vercel.app/api/fulfillment-quote";
@@ -589,6 +589,7 @@
       cartSignature: items.map(function (item) {
         return [item.productId, item.productCode, item.quantity, cutSelectionSignature(item.cutToShip)].join(":");
       }).sort().join("|"),
+      approvalCartSignature: quoteCartSignature(items),
       shippingOffer: result && result.shippingOffer || null,
       packagePlan: result && result.packagePlan || null,
       recommendation: result && result.recommendation || null,
@@ -1007,6 +1008,9 @@
     });
   }
 
+  function quoteCartSignature(items){
+    return items.map(function(item){return [item.productId,item.productCode,item.quantity,item.netLineTotalCents,cutSelectionSignature(item.cutToShip)].join(':');}).sort().join('|');
+  }
   function currentOffer() {
     try {
       var stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
@@ -1015,7 +1019,9 @@
       var nativeAddress = document.getElementById("ctl00_PageBody_DeliveryAddress_Postcode");
       var sameAddress = !nativeAddress || stored && stored.addressKey === addressQuoteKey(checkoutAddress(), currentZip);
       var sameOrigin = !nativeAddress || stored && stored.originPostalCode === selectedOrigin().postalCode;
-      return stored && sameZip && sameAddress && sameOrigin && Date.now() - Number(stored.ts || 0) < 15 * 60 * 1000 ? stored : null;
+      var approval=stored?.options?.ups?.ownerApproval;
+      var currentApproval=!approval||(Date.parse(approval.expiresAt)>Date.now()&&stored.approvalCartSignature===quoteCartSignature(cartItems()));
+      return stored && currentApproval && sameZip && sameAddress && sameOrigin && Date.now() - Number(stored.ts || 0) < 15 * 60 * 1000 ? stored : null;
     } catch (error) {
       return null;
     }

@@ -9,7 +9,7 @@
   });
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var BUILD = '20261113-merry100-1';
+  var BUILD = '20261208-approved-shipping-1';
   var CART_SALE_PRODUCTS = new Set(["255014","255026","255051","255085","255099","255117","255120","255139","255149","255155","255156","255159","268610","268611","268612","268613","268618","268622","268623","276803","276804","276805","276806","276807","276808","276809","276810","276811","276813","276814","276815","276816","276817","276818","276819","276820","276821","276822","276823","276824","276825","276870","276871","254983","254985","268621"]);
   var ENABLE_NEW_STARTS = true; // Kill switch: recovery remains available when false.
   var ENABLE_CART_CHECKOUT = false;
@@ -437,11 +437,16 @@
     return p?.code==='MERRY100' && p.verified===true && p.applied===true && p.groundWaived===true &&
       p.eligibleSubtotalCents>=10000 && p.expiresAt==='2026-12-06T00:00:00-06:00' && Date.now()<Date.parse(p.expiresAt);
   }
+  function ownerGround(option){
+    var p=option?.ownerApproval,amount=option?.amount??(money(option?.rate)/100);
+    return p?.verified===true&&p.applied===true&&typeof p.policyId==='string'&&p.policyId.length>=8&&
+      Number.isFinite(Number(p.standardAmount))&&Number(p.standardAmount)>=0&&Number(amount)===Number(p.standardAmount)&&Date.parse(p.expiresAt)>Date.now();
+  }
   function fulfillmentOptions(pickupAvailable, quote) {
     return {
       pickup:{available:pickupAvailable,rate:'Free'},
       delivery:{available:!!quote?.options?.delivery?.available,pending:!quote,rate:'$'+Number(quote?.options?.delivery?.amount||0).toFixed(2),reason:text(quote?.options?.delivery?.reason)},
-      ship:{available:!!quote?.options?.ups?.available,pending:!quote,rate:'$'+Number(quote?.options?.ups?.amount||0).toFixed(2),rates:quote?.options?.ups?.rates || [],promotion:quote?.options?.ups?.promotion || null,reason:text(quote?.options?.ups?.reason)}
+      ship:{available:!!quote?.options?.ups?.available,pending:!quote,rate:'$'+Number(quote?.options?.ups?.amount||0).toFixed(2),rates:quote?.options?.ups?.rates || [],promotion:quote?.options?.ups?.promotion || null,ownerApproval:quote?.options?.ups?.ownerApproval || null,reason:text(quote?.options?.ups?.reason)}
     };
   }
   function quoteForCart(quote, items) {
@@ -458,7 +463,7 @@
   }
   function cheapestHomeMethod(quote) {
     var options = quote?.options, delivery = options?.delivery, ups = options?.ups;
-    var valid = function (option) { return option?.available && Number.isFinite(Number(option.amount)) && (Number(option.amount)>0 || Number(option.amount)===0 && holidayGround(option)); };
+    var valid = function (option) { return option?.available && Number.isFinite(Number(option.amount)) && (Number(option.amount)>0 || Number(option.amount)===0 && (holidayGround(option)||ownerGround(option))); };
     if (valid(delivery) && (!valid(ups) || Number(delivery.amount)<=Number(ups.amount))) return 'delivery';
     return valid(ups) ? 'ship' : 'pickup';
   }
@@ -486,15 +491,15 @@
   }
   function quotedShipping(method, option, service, first) {
     if (method === 'pickup') return 0;
-    if (!option || option.pending || option.available===false || (!(money(option.rate)>0) && !(method==='ship' && money(option.rate)===0 && holidayGround(option)))) throw new Error('The fulfillment quote is unavailable.');
+    if (!option || option.pending || option.available===false || (!(money(option.rate)>0) && !(method==='ship' && money(option.rate)===0 && (holidayGround(option)||ownerGround(option))))) throw new Error('The fulfillment quote is unavailable.');
     if (method === 'delivery' || first || !service || /ground/i.test(service.label)) return money(option.rate);
     var clean = function (value) { return text(value).toLowerCase().replace(/\bups\b/g,'').replace(/[^a-z0-9]/g,''); };
     var rate = (option.rates || []).find(function (row) { return String(row.serviceCode) === service.value || clean(service.label).includes(clean(row.serviceName)) && !!clean(row.serviceName); });
-    if (!rate || (!(Number(rate.amount) > 0) && !(Number(rate.amount)===0 && holidayGround(rate)))) throw new Error('This shipping speed needs regular checkout.');
+    if (!rate || (!(Number(rate.amount) > 0) && !(Number(rate.amount)===0 && (holidayGround(rate)||ownerGround(rate))))) throw new Error('This shipping speed needs regular checkout.');
     return Math.round(Number(rate.amount)*100);
   }
   function shippingEstimate(option, service) {
-    if (!option || option.pending) return 'Checking the UPS arrival estimate…';
+    if (!option || option.pending) return 'Checking the shipping arrival estimate…';
     var clean = function (value) { return text(value).toLowerCase().replace(/\bups\b/g,'').replace(/[^a-z0-9]/g,''); };
     var rates = option.rates || [], label = clean(service?.label);
     var rate = rates.find(function (row) { return service?.value && String(row.serviceCode)===service.value; }) ||
@@ -507,9 +512,9 @@
       return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===value ? date.toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}) : '';
     };
     var arrival = day(estimate?.arrivalDate), pickup = day(estimate?.pickupDate);
-    if (arrival && pickup && estimate.arrivalDate>=estimate.pickupDate) return 'UPS estimated arrival '+arrival+' if dispatched '+pickup+'. Store dispatch timing must be confirmed; arrival is not guaranteed.';
-    if (Number.isInteger(estimate?.businessDays) && estimate.businessDays>=0 && estimate.businessDays<=60) return 'UPS estimated transit: '+estimate.businessDays+' business day'+(estimate.businessDays===1?'':'s')+' after dispatch. Store processing time is additional.';
-    return 'Arrival estimate unavailable. UPS transit starts after dispatch.';
+    if (arrival && pickup && estimate.arrivalDate>=estimate.pickupDate) return 'Estimated arrival '+arrival+' if dispatched '+pickup+'. Store dispatch timing must be confirmed; arrival is not guaranteed.';
+    if (Number.isInteger(estimate?.businessDays) && estimate.businessDays>=0 && estimate.businessDays<=60) return 'Estimated transit: '+estimate.businessDays+' business day'+(estimate.businessDays===1?'':'s')+' after dispatch. Store processing time is additional.';
+    return 'Arrival estimate unavailable. Carrier transit starts after dispatch.';
   }
   function quoteShippingChoices(option) {
     if (!option?.available || option.pending) return [];
@@ -1162,7 +1167,7 @@
         '<div class="bn-options">' +
         (guest ? '' : '<div class="bn-option"><span class="bn-option-icon" aria-hidden="true">⌂</span><div><strong>Sales address / job</strong><span data-bn-sales>Main account</span><span data-bn-invoice>Invoice: main account</span></div><button type="button" data-bn-edit="sales" aria-label="Change sales address or job">Change</button></div>') +
         '<div class="bn-option"><span class="bn-option-icon">⌖</span><div><strong data-bn-address-title>Deliver to</strong><span data-bn-address>Choose an address</span><span data-bn-pickup-person hidden></span></div><button type="button" data-bn-edit="address">Change</button></div>' +
-        '<div class="bn-option"><span class="bn-option-icon">◷</span><div><strong data-bn-timing-title>When</strong><span data-bn-timing>Earliest available</span><div class="bn-inline-choice" data-bn-speed-choice hidden><select aria-label="UPS shipping speed" data-bn-speed-select></select></div><span data-bn-arrival hidden></span></div><button type="button" data-bn-edit="timing">Change</button></div>' +
+        '<div class="bn-option"><span class="bn-option-icon">◷</span><div><strong data-bn-timing-title>When</strong><span data-bn-timing>Earliest available</span><div class="bn-inline-choice" data-bn-speed-choice hidden><select aria-label="Shipping speed" data-bn-speed-select></select></div><span data-bn-arrival hidden></span></div><button type="button" data-bn-edit="timing">Change</button></div>' +
         '<div class="bn-option"><span class="bn-option-icon">▤</span><div><strong>Payment</strong><span data-bn-payment>Saved payment</span></div><button type="button" data-bn-edit="payment">Change</button></div></div>' +
         '<button type="button" class="bn-extras" data-bn-edit="extras"><span data-bn-extras></span><span>＋</span></button>' +
         '<button type="button" class="bn-more" data-bn-edit="notes">Order notes & billing</button>' +
@@ -1306,7 +1311,7 @@
       if (!fast?.optionsReady || fast.journey!=='options' || fast.stopped || fast.editor || fast.loading || busy || submitting || !frame?.contentDocument) return;
       var page=frame.contentDocument;
       if (fast.method==='ship' && !quoteShippingChoices(fast.methods.ship).some(function (choice) { return choice.value===fast.shippingValue; })) {
-        status('Choose an available UPS shipping speed.',true); overlay.querySelector('[data-bn-speed-select]')?.focus(); return;
+        status('Choose an available Shipping speed.',true); overlay.querySelector('[data-bn-speed-select]')?.focus(); return;
       }
       // Local edits are applied together to this still-unsubmitted native view.
       // Keep the prepared rates and controls; do not reopen the whole wizard.
@@ -1520,7 +1525,7 @@
       if (!fast || submitting || fast.editor || !editableFast(kind)) return;
       var beforeChoices=checkoutChoicesKey(fast), updateKind=kind;
       var host = overlay.querySelector('[data-bn-editor]'); host.replaceChildren(); host.hidden = false; fast.editor = kind; fast.editorTrigger=doc.activeElement; overlay.querySelector('.bn-panel').classList.add('bn-editing'); loading(fast.loading);
-      var titles = {sales:'Sales address / job',address:fast.method === 'pickup' ? 'Pickup store & person' : 'Delivery address',timing:fast.method==='ship'?'UPS shipping speed':'Schedule',payment:'Payment',extras:'Add from your cart',notes:'Order details'};
+      var titles = {sales:'Sales address / job',address:fast.method === 'pickup' ? 'Pickup store & person' : 'Delivery address',timing:fast.method==='ship'?'Shipping speed':'Schedule',payment:'Payment',extras:'Add from your cart',notes:'Order details'};
       var heading=node('div','','bn-workspace-head'); heading.append(node('h3',titles[kind]),button(fast.journey ? 'Cancel changes' : 'Back to order',closeEditor,true)); host.appendChild(heading);
       var form = doc.createElement('form'), values = {}, action = null; form.className='bn-editor-form'; host.appendChild(form);
       var fields=node('div','','bn-editor-fields'); form.appendChild(fields);
@@ -1557,7 +1562,7 @@
         } else {
           values.date.closest('label').hidden = true;
           values.date.disabled=true;
-          values.shipping = field(fields, 'UPS shipping speed', fast.shippingValue, 'text', fast.shippingOptions || []);
+          values.shipping = field(fields, 'Shipping speed', fast.shippingValue, 'text', fast.shippingOptions || []);
           var estimate = node('p','','bn-shipping-estimate'); estimate.setAttribute('role','status'); fields.appendChild(estimate);
           var preview = function () { estimate.textContent=shippingEstimate(fast.methods.ship,(fast.shippingOptions || []).find(function (option) { return option.value===values.shipping.value; })); };
           values.shipping.addEventListener('change',preview); preview();
@@ -2205,7 +2210,7 @@
       overlay?.querySelector('[data-bn-edit="address"]')?.setAttribute('aria-label',fast.method==='pickup' ? 'Change pickup store or person' : 'Change delivery address');
       if (overlay) { overlay.querySelectorAll('[data-bn-pickup-notice],[data-bn-pickup-items]').forEach(function (el) { el.hidden=fast.method!=='pickup'; }); }
       if (guest && !fast.ready && !fast.securePayment) fastText('[data-bn-payment]','Enter securely');
-      fastText('[data-bn-timing-title]',fast.method==='pickup' ? 'Pickup request' : fast.method==='ship' ? 'UPS shipping speed' : 'When');
+      fastText('[data-bn-timing-title]',fast.method==='pickup' ? 'Pickup request' : fast.method==='ship' ? 'Shipping speed' : 'When');
       fastText('[data-bn-edit="timing"]',fast.method==='ship' ? 'Change speed' : 'Change');
       fastText('[data-bn-shipping-label]',fast.method==='pickup'?'Pickup':fast.method==='ship'?'Shipping':'Delivery');
       if (fast.method === 'ship') {
@@ -2214,7 +2219,7 @@
         // read afresh. Do not substitute Ground's date for an unconfirmed speed.
         var confirming = !!fast.shippingValue && !service;
         fastText('[data-bn-timing]', service ? service.label : confirming ? 'Confirming selected UPS speed…' : 'UPS Ground');
-        fastText('[data-bn-arrival]',confirming ? 'Confirming the UPS arrival estimate…' : shippingEstimate(fast.methods.ship,service));
+        fastText('[data-bn-arrival]',confirming ? 'Confirming the shipping arrival estimate…' : shippingEstimate(fast.methods.ship,service));
       } else if (fast.date) {
         var parts = fast.date.split('-').map(Number), date = new Date(parts[0],parts[1]-1,parts[2],12);
         fastText('[data-bn-timing]',date.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})+' · '+(fast.method==='pickup' ? fast.pickupTime || 'First available' : fast.window));

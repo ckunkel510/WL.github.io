@@ -124,6 +124,7 @@ function service(deps={}) {
       if (!record || record.version!==1 || record.expiresAt<=now() || record.createdAt>now()+5000 ||
           record.origin!==originPostal(input) || record.destinationHash!==addressHash(input.shipTo) ||
           !Number.isFinite(weight) || Math.abs(weight-record.pricing.totalWeight)>0.021) throw error('Your cart pricing needs to be refreshed from order details.');
+      if(record.rates.some(rate=>rate.ownerApproval&&!require('./approved-shipping').approvedRate(rate,now())))throw error('Your shipping quote needs to be refreshed from order details.');
       if (record.rates.some(rate=>rate.promotion && !promotionalRate(rate,now()))) throw error('Your shipping promotion needs to be refreshed from order details.');
       return {rates:record.rates.map(rate=>({...rate,amount:(Math.round(Number(rate.amount)*100)+record.pricing.deltaCents)/100}))};
     }

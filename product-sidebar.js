@@ -1483,6 +1483,45 @@ $(document).ready(async function () {
     '<button type="button" class="wl-fulfillment-store-action">Check other stores</button>'
   );
 
+  const $shippingTerms=$('<div>',{class:'wl-pdp-shipping-terms',role:'status','aria-live':'polite'}).css({fontSize:'13px',lineHeight:'1.45',margin:'8px 0 12px',color:'#263d2e'}).hide();
+  let shippingPolicy=null;
+  function resetParcelShippingTerms(force=false){
+    if(shippingPolicy?.localOnly&&!force)return;
+    $deliveryBtn.find('.wl-method-label').text('Delivery / Ship');
+    shippingPolicy=null;
+    $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+    $shippingTerms.text('').hide();
+  }
+  async function refreshShippingTerms(){
+    const id=new URLSearchParams(window.location.search).get('pid');
+    if(!/^\d{1,12}$/.test(id||''))return;
+    try{
+      const response=await fetch('https://wl-upsrates.vercel.app/api/product-shipping-policy?productId='+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if(!response.ok){resetParcelShippingTerms();return;}
+      const data=await response.json(),p=data.policy;
+      if(!p||p.productId!==id){resetParcelShippingTerms(data.fresh===true);return;}
+      if(!p.localOnly){resetParcelShippingTerms(true);}
+      shippingPolicy=p;
+      let message='';
+      if(p.localOnly){
+        $deliveryBtn.find('.wl-method-label').text('Local delivery');
+        $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+        message='Woodson local delivery only within our service area; parcel shipping is unavailable. Pickup availability is shown separately. Local delivery charges apply.';
+      }else if(data.fresh===true&&p.freeStandard===true){
+        $deliveryBtn.find('.wl-method-rate').text('Free standard shipping on this item');
+        message='Free standard shipping on this item to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
+      }else if(data.fresh===true&&p.minimumMerchandiseCents===7500){
+        $deliveryBtn.find('.wl-method-rate').text('Free standard shipping with $75+ order');
+        message='This item ships standard for free with $75+ in total merchandise after discounts, before tax and shipping, to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
+      }
+      if(message)$shippingTerms.text(message).show();
+      updateFulfillmentDetail($deliveryBtn.hasClass('selected')?'delivery':'pickup');
+    }catch{resetParcelShippingTerms();}
+  }
+
+  refreshShippingTerms();
+  setInterval(function(){if(!document.hidden)refreshShippingTerms();},5*60*1000);
+
   function quantityNumber(value) {
     const number = Number(value);
     return Number.isFinite(number) && number >= 0 ? number : null;
@@ -1500,9 +1539,9 @@ $(document).ready(async function () {
     const $storeAction = $banner.find(".wl-fulfillment-store-action");
 
     if (method === "delivery") {
-      $title.text("Delivery or shipping");
+      $title.text(shippingPolicy?.localOnly?"Local delivery":"Delivery or shipping");
       $copy.text("Woodson delivery can be scheduled as soon as " + copyDate(deliveryDate) + " with morning or afternoon windows.");
-      $extra.html("<strong>UPS:</strong> Rates and arrival dates appear in checkout when the item and address qualify.");
+      $extra.text(shippingPolicy?.localOnly?"Woodson local delivery is subject to address and service-area eligibility. Parcel shipping is unavailable.":"Shipping rates, speed options and arrival dates appear in checkout when the item and address qualify.");
       $storeAction.hide();
       return;
     }
@@ -1670,7 +1709,7 @@ $(document).ready(async function () {
     $actionRow.append($qtyInput, $addBtn);
 
     // Final assembly
-    $buyBox.empty().append($methodRow, $banner, epalletNotice(epalletRule), $regionalStorePicker, $priceDisplay, $actionRow, $quicklistBtn.css("marginTop", "10px"), $stockBtn);
+    $buyBox.empty().append($methodRow, $shippingTerms, $banner, epalletNotice(epalletRule), $regionalStorePicker, $priceDisplay, $actionRow, $quicklistBtn.css("marginTop", "10px"), $stockBtn);
   }
 
   $sidebar.append($buyBox);
