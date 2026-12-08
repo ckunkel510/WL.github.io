@@ -341,7 +341,8 @@ $(document).ready(async function () {
         font-weight: 850;
       }
       .wl-fulfillment-detail-copy,
-      .wl-fulfillment-detail-extra {
+      .wl-fulfillment-detail-extra,
+      .wl-fulfillment-shipping-terms {
         color: #59636e;
         font-size: 12px;
         line-height: 1.35;
@@ -1480,16 +1481,19 @@ $(document).ready(async function () {
     '<strong class="wl-fulfillment-detail-title"></strong>' +
     '<span class="wl-fulfillment-detail-copy"></span>' +
     '<span class="wl-fulfillment-detail-extra"></span>' +
+    '<span class="wl-fulfillment-shipping-terms" style="display:none"></span>' +
     '<button type="button" class="wl-fulfillment-store-action">Check other stores</button>'
   );
 
-  const $shippingTerms=$('<div>',{class:'wl-pdp-shipping-terms',role:'status','aria-live':'polite'}).css({fontSize:'13px',lineHeight:'1.45',margin:'8px 0 12px',color:'#263d2e'}).hide();
+  const $shippingBadge=$('<span>',{class:'wl-pdp-shipping-badge',role:'status','aria-live':'polite'}).css({display:'inline-flex',alignSelf:'flex-start',maxWidth:'100%',boxSizing:'border-box',padding:'5px 9px',border:'1px solid #c8dece',borderRadius:'999px',background:'#edf7ef',fontSize:'12px',fontWeight:'800',lineHeight:'1.35',margin:'4px 0 8px',color:'#1c6338'}).hide();
+  const $shippingTerms=$banner.find('.wl-fulfillment-shipping-terms');
   let shippingPolicy=null;
   function resetParcelShippingTerms(force=false){
     if(shippingPolicy?.localOnly&&!force)return;
     $deliveryBtn.find('.wl-method-label').text('Delivery / Ship');
     shippingPolicy=null;
     $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+    $shippingBadge.text('').hide();
     $shippingTerms.text('').hide();
   }
   async function refreshShippingTerms(){
@@ -1502,18 +1506,20 @@ $(document).ready(async function () {
       if(!p||p.productId!==id){resetParcelShippingTerms(data.fresh===true);return;}
       if(!p.localOnly){resetParcelShippingTerms(true);}
       shippingPolicy=p;
-      let message='';
+      let message='',badge='';
       if(p.localOnly){
         $deliveryBtn.find('.wl-method-label').text('Local delivery');
         $deliveryBtn.find('.wl-method-rate').text('Rate based on address');
+        badge='Local Delivery Only';
         message='Woodson local delivery only within our service area; parcel shipping is unavailable. Pickup availability is shown separately. Local delivery charges apply.';
       }else if(data.fresh===true&&p.freeStandard===true){
-        $deliveryBtn.find('.wl-method-rate').text('Free standard shipping on this item');
+        badge='Free Shipping Eligible';
         message='Free standard shipping on this item to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
       }else if(data.fresh===true&&p.minimumMerchandiseCents===7500){
-        $deliveryBtn.find('.wl-method-rate').text('Free standard shipping with $75+ order');
+        badge='Free Shipping on $75+ Orders';
         message='This item ships standard for free with $75+ in total merchandise after discounts, before tax and shipping, to the contiguous 48 states. Other items may have shipping charges. Local delivery, faster shipping and custom processing are extra.';
       }
+      if(badge)$shippingBadge.text(badge).show();
       if(message)$shippingTerms.text(message).show();
       updateFulfillmentDetail($deliveryBtn.hasClass('selected')?'delivery':'pickup');
     }catch{resetParcelShippingTerms();}
@@ -1709,7 +1715,7 @@ $(document).ready(async function () {
     $actionRow.append($qtyInput, $addBtn);
 
     // Final assembly
-    $buyBox.empty().append($methodRow, $shippingTerms, $banner, epalletNotice(epalletRule), $regionalStorePicker, $priceDisplay, $actionRow, $quicklistBtn.css("marginTop", "10px"), $stockBtn);
+    $buyBox.empty().append($methodRow, $shippingBadge, $banner, epalletNotice(epalletRule), $regionalStorePicker, $priceDisplay, $actionRow, $quicklistBtn.css("marginTop", "10px"), $stockBtn);
   }
 
   $sidebar.append($buyBox);
