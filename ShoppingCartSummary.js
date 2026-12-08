@@ -58,7 +58,7 @@
       shippingSelection = JSON.parse(sessionStorage.getItem('wl_shipping_selection_v1') || 'null');
     } catch(e){}
     const isShip = !isPickup && fulfillmentIntent === 'ship';
-    const methodTitle = isPickup ? 'Pickup' : (isShip ? 'Ship via UPS' : 'Local Delivery');
+    const methodTitle = isPickup ? 'Pickup' : (isShip ? 'Ship to home' : 'Local Delivery');
 
     const branchRow = document.getElementById("ctl00_PageBody_ShoppingCartSummaryTableControl_BranchRow");
     const branchFull = branchRow?.querySelector('.col:last-child')?.textContent.trim() || '';
@@ -583,7 +583,7 @@
       localStorage.setItem('wl_shipping_quote_v1', JSON.stringify({
         signature: signature,
         kind: intent === 'ship' ? 'ups' : 'local-delivery',
-        label: intent === 'ship' ? (selection?.label || 'UPS shipping') : 'Estimated delivery',
+        label: intent === 'ship' ? (selection?.label || 'Shipping') : 'Estimated delivery',
         amount: shipping.amount,
         postalCode: intent === 'ship' ? postalCode.slice(0, 5) : '',
         ts: Date.now()

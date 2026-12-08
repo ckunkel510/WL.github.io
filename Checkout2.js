@@ -6,7 +6,7 @@
 //     auto-trigger CopyDeliveryAddress postback ONCE per session and return to Step 5
 // ─────────────────────────────────────────────────────────────────────────────
 (function () {
-  window.WL_CHECKOUT_BUILD = "20261113-merry100-1";
+  window.WL_CHECKOUT_BUILD = "20261208-approved-shipping-1";
   document.documentElement?.setAttribute?.('data-wl-checkout-build',window.WL_CHECKOUT_BUILD);
   const pickupAssetBase = new URL('.', document.currentScript?.src || 'https://ckunkel510.github.io/WL.github.io/Checkout2.js').href;
   let pickupAvailabilityLoad;
@@ -326,7 +326,7 @@
       return true;
     }
     if (mode !== "delivery" && mode !== "ship") return false;
-    // Both UPS shipping and paid Woodson delivery use WebTrack's native UPS
+    // Both Shipping and paid Woodson delivery use WebTrack's native UPS
     // rate slot. Its separate Delivered radio can finalize with no charge.
     if (!ups || !ups.checked) return false;
     if (!window.WLShippingOffer || typeof window.WLShippingOffer.select !== "function") return false;
@@ -342,14 +342,15 @@
     const option = quote?.options?.[mode === "ship" ? "ups" : "delivery"];
     const christmas = option?.promotion;
     const holidayGround = mode==='ship' && christmas?.code==='MERRY100' && christmas.verified===true && christmas.applied===true && christmas.groundWaived===true && christmas.eligibleSubtotalCents>=10000 && christmas.expiresAt==='2026-12-06T00:00:00-06:00' && Date.now()<Date.parse(christmas.expiresAt);
-    if (!option?.available || (!(Number(option.amount) > 0) && !(Number(option.amount)===0 && holidayGround))) return false;
+    const ownerGround=mode==='ship'&&option?.ownerApproval?.verified===true&&option.ownerApproval.applied===true&&Number(option.ownerApproval.standardAmount)===Number(option.amount)&&Date.parse(option.ownerApproval.expiresAt)>Date.now();
+    if (!option?.available || (!(Number(option.amount) > 0) && !(Number(option.amount)===0 && (holidayGround||ownerGround)))) return false;
 
     try {
       const saved = !!(await window.WLShippingOffer.select(mode));
       if (!saved) return false;
       sessionStorage.setItem(FULFILLMENT_CONFIRMATION_KEY, JSON.stringify({
         mode,
-        label: mode === "ship" ? "UPS shipping" : "Woodson local delivery",
+        label: mode === "ship" ? "Shipping" : "Woodson local delivery",
         amount: Number(option.amount),
         serviceName: String(option.serviceName || ""),
         ts: Date.now()
@@ -3303,8 +3304,8 @@ document.addEventListener("click", function (ev) {
       shippingAutoNote.style.display = "none";
       shippingAutoNote.style.marginTop = "10px";
       shippingAutoNote.innerHTML = isBuyNowFrame()
-        ? "<strong>Ship via UPS:</strong> Choose the shipping speed on the next step. We will show the estimated arrival date before final review."
-        : "Choose UPS speed and view arrival next.";
+        ? "<strong>Ship to home:</strong> Choose the shipping speed on the next step. We will show the estimated arrival date before final review."
+        : "Choose shipping speed and view arrival next.";
 
       siWrap.insertAdjacentElement("afterend", pickupDiv);
       pickupDiv.insertAdjacentElement("afterend", deliveryDiv);
@@ -3740,7 +3741,7 @@ document.addEventListener("click", function (ev) {
           } else {
             baseText = getFulfillmentIntent() === "delivery"
               ? "Woodson Local Delivery; delivery charge calculated from the selected address and cart weight."
-              : "Ship via UPS; shipping speed and estimated arrival selected on the next screen.";
+              : "Ship to home; shipping speed and estimated arrival selected on the next screen.";
           }
         }
 
@@ -4053,7 +4054,7 @@ document.addEventListener("click", function (ev) {
               </button>
               ${hasNativeUps ? `
               <button type="button" id="btnShip" class="btn btn-secondary" data-mode="ship" data-value="rbUPSDelivery"${nativeLoading}>
-                <span class="wl-option-label"><i class="fas fa-shipping-fast"></i> Ship via UPS</span>
+                <span class="wl-option-label"><i class="fas fa-shipping-fast"></i> Ship to home</span>
                 <span class="wl-option-meta">Shipped to your address</span>
                 <span class="wl-option-tag" data-wl-ship-tag>Checking cart</span>
               </button>` : ""}
@@ -4386,7 +4387,7 @@ document.addEventListener("click", function (ev) {
             if (!issues.length) return "";
             const cutOptionIssue = issues.find(function (issue) { return issue?.reason === "cut-option-available"; });
             if (cutOptionIssue) {
-              return cleanStateValue(cutOptionIssue.message) + " Enter and accept a custom cut request on this step to recalculate UPS shipping.";
+              return cleanStateValue(cutOptionIssue.message) + " Enter and accept a custom cut request on this step to recalculate Shipping.";
             }
             const labels = Array.from(new Set(issues.map(function (issue, index) {
               return cleanStateValue(issue?.productCode) ||
@@ -4406,7 +4407,7 @@ document.addEventListener("click", function (ev) {
             const reason = cleanStateValue(upsOption?.reason);
             if (!reason || !/(state|postal|zip|address|city)/i.test(reason)) return "";
             if (!/(invalid|required|not (?:a )?valid|does not match|verify)/i.test(reason)) return "";
-            return "We couldn't verify this shipping address with UPS. Check the city, state, and ZIP code, then try again.";
+            return "We couldn't verify this shipping shipping address. Check the city, state, and ZIP code, then try again.";
           }
 
           function updateAddressAwareOptions() {
@@ -4458,9 +4459,9 @@ document.addEventListener("click", function (ev) {
                 } else if (!deliveryAvailable && !upsAvailable) {
                   showOutOfStateMessage("This order needs a freight quote. Pickup is still available; please contact Woodson for delivery help.", "warning");
                 } else if (cutToShip && cutToShip.applied) {
-                  showOutOfStateMessage("The UPS rate includes $" + Number(cutToShip.addedCharge || 0).toFixed(2) + " for custom cutting and packaging. Customized merchandise and the added fee are a non-refundable special order.", "");
+                  showOutOfStateMessage("The shipping rate includes $" + Number(cutToShip.addedCharge || 0).toFixed(2) + " for custom cutting and packaging. Customized merchandise and the added fee are a non-refundable special order.", "");
                 } else {
-                  showOutOfStateMessage(isBuyNowFrame() ? "Rates are based on your cart and address. " + (recommendedMode === "delivery" ? "Woodson Delivery is recommended." : "UPS Shipping is recommended.") : "", "");
+                  showOutOfStateMessage(isBuyNowFrame() ? "Rates are based on your cart and address. " + (recommendedMode === "delivery" ? "Woodson Delivery is recommended." : "Shipping is recommended.") : "", "");
                 }
               } else if (!isBuyNowFrame()) {
                 $delivery.toggle(region !== 'outside');
@@ -4474,8 +4475,8 @@ document.addEventListener("click", function (ev) {
                   const intent = getFulfillmentIntent();
                   showOutOfStateMessage(
                     !isBuyNowFrame() ? "" : intent === "pickup"
-                      ? "Pickup is selected. Ship via UPS is also available for this out-of-state address."
-                      : "Ship via UPS is selected for this out-of-state address. Pickup from a Woodson store is also available.",
+                      ? "Pickup is selected. Ship to home is also available for this out-of-state address."
+                      : "Ship to home is selected for this out-of-state address. Pickup from a Woodson store is also available.",
                     ""
                   );
                   if (!intent || intent === "delivery") {
@@ -4488,7 +4489,7 @@ document.addEventListener("click", function (ev) {
                     }, 0);
                   }
                 } else {
-                  showOutOfStateMessage("This cart is not offering UPS ship-to-home online. Please choose pickup or update the cart before continuing.", "warning");
+                  showOutOfStateMessage("This cart is not offering ship-to-home online. Please choose pickup or update the cart before continuing.", "warning");
                   const intent = getFulfillmentIntent();
                   if (intent === "delivery" || intent === "ship") {
                     try {
@@ -4503,7 +4504,7 @@ document.addEventListener("click", function (ev) {
               } else if (region === "texas") {
                 $delivery.show();
                 $deliveryTag.text("Checking delivery area");
-                $shipTag.text("Checking UPS rate");
+                $shipTag.text("Checking shipping rate");
                 showOutOfStateMessage("", "");
               } else {
                 $delivery.show();
@@ -4835,7 +4836,7 @@ document.addEventListener("click", function (ev) {
         const reason = unverified
           ? 'could not be confirmed in companywide stock and may need to be ordered in'
           : 'will need to be ordered in';
-        return subject + ' ' + reason + '. Availability may take 7 days or longer for pickup, Woodson delivery, or UPS shipment. We’ll confirm the expected timing after reviewing the order.';
+        return subject + ' ' + reason + '. Availability may take 7 days or longer for pickup, Woodson delivery, or shipment. We’ll confirm the expected timing after reviewing the order.';
       }
 
       function persistShortageNotice(message) {
@@ -5215,11 +5216,11 @@ document.addEventListener("click", function (ev) {
         if (stepNum === 1) {
           if (intent === "pickup") return "Pickup from a Woodson store";
           if (intent === "delivery") return "Local Woodson delivery";
-          if (intent === "ship" && UPS_SHIPPING_ENABLED) return "Ship via UPS";
+          if (intent === "ship" && UPS_SHIPPING_ENABLED) return "Ship to home";
           if (window.WLCheckout?.addressRegion?.() === "outside") {
-            return UPS_SHIPPING_ENABLED ? "Choose Pickup or Ship via UPS" : "Choose Pickup";
+            return UPS_SHIPPING_ENABLED ? "Choose Pickup or Ship to home" : "Choose Pickup";
           }
-          return UPS_SHIPPING_ENABLED ? "Choose Pickup, Local Delivery, or UPS Shipping" : "Choose Pickup or Local Delivery";
+          return UPS_SHIPPING_ENABLED ? "Choose Pickup, Local Delivery, or Shipping" : "Choose Pickup or Local Delivery";
         }
         if (stepNum === 2) {
           const branch = getBranchField();
@@ -5228,7 +5229,7 @@ document.addEventListener("click", function (ev) {
         if (stepNum === 3) return compactAddress("DeliveryAddress") || "Add a delivery or shipping address";
         if (stepNum === 4) return compactAddress("InvoiceAddress") || "Add a billing address";
         if (stepNum === 5) {
-          if (intent === "ship") return "UPS speed and estimated arrival are selected next";
+          if (intent === "ship") return "shipping speed and estimated arrival are selected next";
           if (getPickupSelected()) {
             return [value("pickupDate"), selectedText(document.getElementById("pickupTime")), value("pickupPerson")].filter(Boolean).join(" - ") || "Choose pickup timing";
           }
@@ -5413,10 +5414,10 @@ document.addEventListener("click", function (ev) {
             const outsideTexas = window.WLCheckout?.addressRegion?.() === "outside";
             copy.innerHTML = outsideTexas
               ? (UPS_SHIPPING_ENABLED
-                ? "<strong>How would you like to receive this order?</strong><span>Choose Pickup or Ship via UPS below.</span>"
+                ? "<strong>How would you like to receive this order?</strong><span>Choose Pickup or Ship to home below.</span>"
                 : "<strong>How would you like to receive this order?</strong><span>Choose Pickup below.</span>")
               : (UPS_SHIPPING_ENABLED
-                ? "<strong>How would you like to receive this order?</strong><span>Choose Pickup, Local Delivery, or UPS Shipping below.</span>"
+                ? "<strong>How would you like to receive this order?</strong><span>Choose Pickup, Local Delivery, or Shipping below.</span>"
                 : "<strong>How would you like to receive this order?</strong><span>Choose Pickup or Local Delivery below.</span>");
             return;
           }

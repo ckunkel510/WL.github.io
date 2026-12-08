@@ -317,7 +317,7 @@ test('compact arrival estimate follows the selected UPS service and states its d
 
 test('compact transit never invents an arrival date when UPS supplies only days or no estimate', () => {
   assert.equal(core.shippingEstimate({rates:[{serviceCode:'03',transit:{businessDays:1}}]}),
-    'UPS estimated transit: 1 business day after dispatch. Store processing time is additional.');
+    'Estimated transit: 1 business day after dispatch. Store processing time is additional.');
   for(const transit of [undefined,{businessDays:'2'},{businessDays:-1},{arrivalDate:'2026-02-30',pickupDate:'2026-02-28'}]) {
     assert.match(core.shippingEstimate({rates:[{serviceCode:'03',transit}]}),/^Arrival estimate unavailable/);
   }

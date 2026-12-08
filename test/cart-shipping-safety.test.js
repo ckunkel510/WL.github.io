@@ -94,7 +94,7 @@ test("checkout resolves branch shortages against companywide stock before contin
   assert.ok(autoYesIndex > lookupIndex);
   assert.match(checkout, /checkAvailability:\s*true/);
   assert.match(checkout, /7 days or longer/);
-  assert.match(checkout, /pickup, Woodson delivery, or UPS shipment/);
+  assert.match(checkout, /pickup, Woodson delivery, or shipment/);
   assert.match(checkout, /wl-clearance-stock-block/);
   assert.match(checkout, /Update a clearance quantity/);
 });
@@ -115,8 +115,8 @@ test("checkout hides local delivery for an address outside Texas", () => {
   assert.match(checkout, /zip >= 88510 && zip <= 88595/);
   assert.match(outsideBranch, /\$delivery\.hide\(\)/);
   assert.match(outsideBranch, /intent === "pickup"/);
-  assert.match(outsideBranch, /Pickup is selected\. Ship via UPS is also available/);
-  assert.match(outsideBranch, /Ship via UPS is selected/);
+  assert.match(outsideBranch, /Pickup is selected\. Ship to home is also available/);
+  assert.match(outsideBranch, /Ship to home is selected/);
   assert.match(outsideBranch, /Pickup from a Woodson store is also available/);
   assert.match(outsideBranch, /setFulfillmentIntent\("ship"\)/);
   assert.match(outsideBranch, /updateShippingStyles\("ship", \{ silent: !!\(ups && ups\.checked\), reason: "outside-address" \}\)/);
@@ -152,7 +152,7 @@ test("cart uses the current unified fulfillment quote instead of the legacy dime
   assert.doesNotMatch(cart, /api\/ups-rates/);
 
   assert.deepEqual(estimateFromFulfillmentQuote({
-    recommendation: { mode: "ship", label: "Ship via UPS" },
+    recommendation: { mode: "ship", label: "Ship to home" },
     options: {
       ups: { available: true, mode: "ship", serviceName: "UPS Ground", amount: 12.34 },
       delivery: { available: false, reason: "outside-texas" }

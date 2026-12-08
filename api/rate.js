@@ -381,7 +381,7 @@ function safePositiveRates(result) {
     ...result,
     rates: result.rates
       .map((rate) => ({ ...rate, amount: Math.max(0, Number(rate.amount) || 0) }))
-      .filter((rate) => rate.amount > 0 || require('./christmas-promotion').promotionalRate(rate))
+      .filter((rate) => rate.amount > 0 || (require('./christmas-promotion').promotionalRate(rate)||require('./approved-shipping').approvedRate(rate)))
   };
 }
 
@@ -396,7 +396,7 @@ function fulfillmentResult(claim) {
       amount: Math.max(0, Number(rate.amount) || 0),
       billingWeight: Math.max(0, Number(rate.billingWeight || claim.totalWeight) || 0)
     }))
-    .filter((rate) => rate.amount > 0 || require('./christmas-promotion').promotionalRate(rate));
+    .filter((rate) => rate.amount > 0 || (require('./christmas-promotion').promotionalRate(rate)||require('./approved-shipping').approvedRate(rate)));
   return rates.length ? { rates } : null;
 }
 

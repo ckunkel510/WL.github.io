@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const { promotionalRate } = require('./christmas-promotion');
+const {approvedRate}=require('./approved-shipping');
 
 let Redis = null;
 try {
@@ -103,7 +104,7 @@ function claimMatches(candidate, input) {
 
 function positiveRates(rates) {
   return (Array.isArray(rates) ? rates : [])
-    .filter((rate) => Number.isFinite(Number(rate?.amount)) && (Number(rate.amount) > 0 || promotionalRate(rate)))
+    .filter((rate) => Number.isFinite(Number(rate?.amount)) && (Number(rate.amount) > 0 || promotionalRate(rate)||approvedRate(rate)))
     .slice(0, 8)
     .map((rate) => ({ ...rate, amount: Number(rate.amount) }));
 }
@@ -130,7 +131,7 @@ async function storeFulfillmentClaim(input, selected = false) {
   const totalWeight = claimWeight(input);
   let keys = [exactKey(route, totalWeight), bucketKey(route, totalWeight), postalKey(route)]
     .filter(Boolean).map((key) => selected ? key.replace("wl:fulfillment-quote:", "wl:fulfillment-selected:") : key);
-  const promotionScoped = [].concat(input.rates || [], input.availableRates?.ship || []).some(rate => promotionalRate(rate));
+  const promotionScoped = [].concat(input.rates || [], input.availableRates?.ship || []).some(rate => promotionalRate(rate)||approvedRate(rate));
   const strict = destinationKey(input, selected);
   if (promotionScoped) {
     if (!strict) return { ok: false, reason: 'promotion-address-required' };
@@ -186,7 +187,7 @@ async function selectFulfillmentClaim(input) {
   const amount = Number(rates.find((rate) => String(rate.serviceCode || "") === "03")?.amount ?? rates[0].amount);
   const recommendation = {
     mode,
-    label: mode === "delivery" ? "Woodson Local Delivery" : "Ship via UPS",
+    label: mode === "delivery" ? "Woodson Local Delivery" : "Ship to home",
     amount,
     reason: "customer-selected"
   };

@@ -12,6 +12,9 @@ const {
   policyFromEnv
 } = require("./shipping-policy");
 
+const approvedShipping = require('./approved-shipping');
+const {priceCart} = require('./merchandise-pricing');
+
 const DEFAULT_MANUAL_REVIEW_CODES = new Set(["HOGRBP636"]);
 
 class ShippingEligibilityError extends Error {
@@ -132,6 +135,13 @@ async function buildAutomaticShippingQuote(body, dependencies = {}) {
   const cart = Array.isArray(body?.cart) ? body.cart : Array.isArray(body?.items) ? body.items : [];
   const catalog = await (dependencies.getCatalogProducts || getCatalogProducts)(cart);
   if (!catalog?.fresh) throw new ShippingEligibilityError(shippingEligibilityIssues(cart, [], dependencies.env || process.env));
+  const ownerPolicies = dependencies.skipApprovedShipping ? {fresh:false,products:[]} :
+    await (dependencies.getShippingPolicies || approvedShipping.getPolicies)(catalog.products);
+  const restricted = catalog.products.flatMap((p,i)=>ownerPolicies.products?.[i]?.carrier==='Woodson (local delivery only)' ? [{
+    productId:String(p?.productId || cart[i]?.productId || ''),productCode:p?.productCode || '',reason:'woodson-local-delivery-only',
+    message:'This item is available for Woodson local delivery within the service area or store pickup; parcel shipping is unavailable.'
+  }] : []);
+  if(restricted.length)throw new ShippingEligibilityError(restricted);
   const lines = trustedCartLines(cart, catalog.products, dependencies.env || process.env);
   const cutPlan = (dependencies.applyCutToShipSelections || applyCutToShipSelections)(lines, cart, dependencies.cutToShipPolicy);
   const cutProductIds = new Set(cutPlan.selections.map((selection) => String(selection.productId || "")));
@@ -165,10 +175,25 @@ async function buildAutomaticShippingQuote(body, dependencies = {}) {
     billingWeight: groundRate(selected.rated)?.billingWeight,
     policy
   });
-  const result = (dependencies.applyCutToShipCharge || applyCutToShipCharge)(
+  let result = (dependencies.applyCutToShipCharge || applyCutToShipCharge)(
     applyShippingOfferToRates(selected.rated, decision, { creditExpedited: false }),
     cutPlan
   );
+  if(!dependencies.skipApprovedShipping){
+    let netCart=cart;
+    try{const pricing=priceCart(cart,catalog);netCart=cart.map((p,i)=>({...p,...pricing.cart[i]}));}catch{}
+    const qualified=approvedShipping.qualification(netCart,lines,ownerPolicies,body.shipTo);
+    if(qualified.approved.some(Boolean)){
+      const regular=cart.filter((_,i)=>!qualified.approved[i]);
+      let regularAmount=0;
+      if(regular.length){
+        const subset=await buildAutomaticShippingQuote({...body,cart:regular},{...dependencies,skipApprovedShipping:true,
+          getCatalogProducts:async()=>({...catalog,products:catalog.products.filter((_,i)=>!qualified.approved[i])})});
+        regularAmount=Math.max(0,Number(groundRate(subset.result)?.amount)-Number(subset.result.cutToShip?.addedCharge||0));
+      }
+      result=approvedShipping.apply(result,qualified,regularAmount,result.cutToShip?.addedCharge||0);
+    }
+  }
   const merchandiseRevenue = lines.reduce((sum, line) => sum + (Number(line.price) * line.quantity), 0);
   const rawCogs = lines.reduce((sum, line) => sum + (Number(line.averageCost) * line.quantity), 0);
   const productWeight = lines.reduce((sum, line) => sum + (Number(line.weight) * line.quantity), 0);
