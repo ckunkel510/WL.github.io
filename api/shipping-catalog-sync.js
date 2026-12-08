@@ -44,6 +44,10 @@ async function handler(req, res) {
       result = await writeCatalogChunk({ id: body.snapshotId, products: body.products });
     } else if (body.action === "activate") {
       result = await activateCatalogSnapshot(body.snapshotId);
+    } else if (body.action === "merchant-packages") {
+      // Authenticated customer-safe parcel projection; no carrier calls or
+      // financial fields are returned and no shipping policy is changed.
+      result = require('./merchant-package-plans').merchantPackagePlans(body.products);
     } else {
       return sendJson(res, 400, { error: "Catalog sync action was not recognized." });
     }
