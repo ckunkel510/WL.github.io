@@ -31,6 +31,32 @@ test('approved item alone is free; mixed cart pays only regular contribution, pr
   assert.equal(mixed.claim.productWeight,4);assert.equal(mixed.claim.basis.productRefs.length,2);assert.equal(mixed.result.rates[1].amount,50);
   assert(owner.approvedRate(alone.result.rates[0]));assert.equal(applyShippingMinimumToRates(alone.result).rates[0].amount,0);
 });
+test('flat filter plus approved knobs stays consolidated on both sides of $75',async()=>{
+  const products=[
+    {...line('8215',11.68),weight:1.15,length:7.361,width:3.298,height:2.361},
+    {...line('20322',2.11),weight:.36,length:25,width:20,height:1}
+  ];
+  for(const knobQuantity of [6,7]){
+    const cart=[{productId:'8215',quantity:knobQuantity,netLineTotalCents:1168*knobQuantity},{productId:'20322',quantity:1,netLineTotalCents:211}];
+    const q=await buildAutomaticShippingQuote({shipFrom:{postalCode:'77836'},shipTo:destination,cart},{
+      getCatalogProducts:async()=>({fresh:true,active:{id:'mixed-cart-regression'},products}),
+      getShippingPolicies:async()=>({fresh:true,active:{id:'mixed-approvals'},products:[
+        {productId:'8215',approval:'Approved',carrier:'Automatic'},
+        {productId:'20322',approval:'Free with $75 minimum',carrier:'Automatic'}
+      ]}),
+      policy:{enabled:false,minimumGroundAmount:9.95},
+      requestRates:async body=>({rates:[
+        {serviceCode:'03',serviceName:'UPS Ground',amount:body.packages.reduce((sum,p)=>sum+p.weight,0)>1?24:14,currency:'USD'},
+        {serviceCode:'02',serviceName:'UPS 2nd Day Air',amount:50,currency:'USD'}
+      ]})
+    });
+    assert.equal(q.result.rates[0].amount,knobQuantity===6?14:0);
+    assert.equal(q.result.rates[1].amount,50);
+    assert.equal(q.claim.packages.length,1);
+    assert.equal(q.claim.basis.productRefs.length,2);
+    assert.ok(Math.abs(q.claim.productWeight-(knobQuantity*1.15+.36))<1e-9);
+  }
+});
 test('$75 boundary uses entire native net merchandise, capped to catalog and excluding shipping/tax/client subtotal',()=>{
   const lines=[line('1'),line('2')],p=policies('Free with $75 minimum');
   const c=n=>[{...basket[0],netLineTotalCents:2500},{...basket[1],netLineTotalCents:n}];
