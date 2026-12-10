@@ -283,6 +283,22 @@ function settingsFromEnv(env = process.env) {
   };
 }
 
+function mixedCarton(units, settings) {
+  const shapes = units.map((unit) => [unit.length, unit.width, unit.height].sort((a, b) => b - a));
+  if (new Set(shapes.map((shape) => shape.join("x"))).size < 2) return null;
+  const dimensions = [0, 1, 2].map((axis) => Math.ceil(
+    Math.max(...shapes.map((shape) => shape[axis])) + settings.customCartonPadding
+  ));
+  const [length, width, height] = dimensions;
+  if (length > 108 || length + (2 * width) + (2 * height) > 165) return null;
+  return {
+    code: `CUSTOM-MIXED-${dimensions.join("x")}`,
+    length, width, height,
+    maxWeight: settings.maxCartonWeight,
+    tareWeight: settings.tareWeight
+  };
+}
+
 function cartonizeCandidates(lines, options = {}) {
   if (!Array.isArray(lines) || !lines.length) throw new Error("At least one cart line is required.");
   const settings = { ...settingsFromEnv(options.env), ...(options.settings || {}) };
@@ -293,7 +309,7 @@ function cartonizeCandidates(lines, options = {}) {
 
   const plans = [];
   const seen = new Set();
-  cartons.forEach((carton) => {
+  function addPlan(carton) {
     const packages = packWithCarton(units, carton);
     if (!packages || !packages.length || packages.length > MAX_PACKAGES) return;
     const signature = packages.map((item) => [item.length, item.width, item.height, item.weight].join("x")).sort().join("|");
@@ -306,7 +322,15 @@ function cartonizeCandidates(lines, options = {}) {
       totalWeight: moneyWeight(packages.reduce((sum, item) => sum + item.weight, 0)),
       score: planScore(packages, settings)
     });
-  });
+  }
+  cartons.forEach(addPlan);
+  // Each individual item's custom carton can be too flat or too short for
+  // another shape. Try their combined envelope only when existing cartons
+  // cannot pack the cart; the same placement and weight checks still apply.
+  if (!plans.length) {
+    const combined = mixedCarton(units, settings);
+    if (combined) addPlan(combined);
+  }
 
   return plans.sort((left, right) => left.score - right.score || left.packageCount - right.packageCount).slice(0, 3);
 }
