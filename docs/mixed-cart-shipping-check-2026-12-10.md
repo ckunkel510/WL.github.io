@@ -1,6 +1,6 @@
 # Mixed-cart packing correction
 
-Release state: prepared for owner review; not released.
+Release state: owner approved production release and rechecking on December 10, 2026. Production verification is required after deployment.
 
 A live checkout test found that six Kwikset Cove knobs (8215) with one 20x25x1 filter (20322) offered no parcel shipping. Both items quote individually. The cartonizer tried each stock carton and each product's individual custom carton; none could accommodate both shapes, so it rejected the cart before requesting UPS rates.
 
@@ -10,4 +10,4 @@ This does not override product package-review or local-only restrictions, change
 
 The signed-in audit also observed one WebTrack database execution timeout while advancing a filter-only order to shipping; the same transition succeeded on retry. That external timeout has not been corrected by this packing change. No orders or payments were submitted.
 
-After release, re-run the reproduced mixed cart at the native shipping-and-total step, then remove the test items and restore the original cart. This final production check is pending owner release approval under AGENTS.md.
+After release, re-run the reproduced mixed cart at the native shipping-and-total step, then remove the test items and restore the original cart. The original approval audit passed; the mixed-cart production recheck remains the release verification step.
