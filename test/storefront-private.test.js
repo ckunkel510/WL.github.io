@@ -19,10 +19,10 @@ test('feedback joins arbitrary catalog searches to clicks, confirmed quantities 
 });
 test('AI interprets a catalog-wide request, returns only real IDs and never relaxes explicit formulation constraints',async()=>{
  const records=[{productId:'6061',title:'Valspar Barn & Fence Paint Red Oil',category:'Paint > Barn & Fence Paint'},{productId:'7',title:'Exterior Latex Paint',category:'Paint'},{productId:'8',title:'Garden hose rubber washers',category:'Lawn > Watering',description:'Replacement hose gaskets prevent leaking at faucet connections'}],ready=index.materialize(index.compile(records),{id:'test-ai',count:3});let calls=0;
- const fetcher=async(url,options)=>{calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');assert.ok(!options.body.includes('unitPrice'));return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({queries:['exterior paint'],question:''})}}]})};};
- const result=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.deepEqual(result.results.map(p=>p.productId),['6061']);assert.ok(result.results.every(p=>!p.price));assert.equal(calls,1);
- const cached=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(cached.cached,true);assert.equal(calls,1);
- await feedback.event({consent:true,name:'search',eventId:'a'.repeat(32),searchId:'b'.repeat(32),query:'exterior oil based paint',total:6});await feedback.event({consent:true,name:'feedback',eventId:'c'.repeat(32),searchId:'b'.repeat(32),helpful:false});const revised=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(calls,2);assert.equal(revised.cached,false);
+ const fetcher=async(url,options)=>{calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');assert.ok(!options.body.includes('unitPrice'));return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(JSON.parse(options.body).messages[0].content.startsWith('Select the real')?{ids:['6061'],question:''}:{queries:['exterior paint'],question:''})}}]})};};
+ const result=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.deepEqual(result.results.map(p=>p.productId),['6061']);assert.ok(result.results.every(p=>!p.price));assert.equal(calls,2);
+ const cached=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(cached.cached,true);assert.equal(calls,2);
+ await feedback.event({consent:true,name:'search',eventId:'a'.repeat(32),searchId:'b'.repeat(32),query:'exterior oil based paint',total:6});await feedback.event({consent:true,name:'feedback',eventId:'c'.repeat(32),searchId:'b'.repeat(32),helpful:false});const revised=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(calls,4);assert.equal(revised.cached,false);
  assert.throws(()=>ai.parse({queries:['x'],question:'x'.repeat(181)}),/invalid_ai_response/);assert.equal(ai.constrained({title:'2 X 4 - 08 Cedar'},'2x4x12 cedar'),false);
 });
 test('browser private keys can remain non-extractable while public setup keys are exportable',async()=>{
@@ -33,4 +33,17 @@ test('AI authorization failures expose only a safe diagnostic type, never provid
  const ready=index.materialize(index.compile([{productId:'91',title:'Garden hose washer'}]),{id:'test-ai-errors',count:1});
  const fetcher=async()=>({ok:false,status:403,json:async()=>({error:{type:'customer_verification_required',message:'private provider diagnostic must not leave the service'}})});
  await assert.rejects(ai.assist(ready,'replace hose washer','test-only-token','model/error-test',fetcher),error=>error.message==='ai_not_connected'&&error.detail==='403:customer_verification_required'&&!JSON.stringify(error).includes('private provider'));
+});
+
+test('AI checks intended use against real candidates and rejects invented product IDs',async()=>{
+ const records=[{productId:'901',title:'Door Stop Moulding',category:'Building Materials > Wood Moulding',description:'Trim for the door frame'},{productId:'902',title:'Rubber Wall Door Stop Bumper',category:'Hardware > Door Stops',description:'Cushions the door to protect the wall'}],ready=index.materialize(index.compile(records),{id:'test-purpose-ai',count:2});let calls=0;
+ const fetcher=async(url,options)=>{calls++;const messages=JSON.parse(options.body).messages;let answer;if(messages[0].content.startsWith('Select the real')){const input=JSON.parse(messages[1].content);assert.deepEqual(input.candidates.map(p=>p.id).sort(),['901','902']);assert.ok(input.candidates.every(p=>!('price' in p)));answer={ids:['902'],question:''};}else answer={queries:['door stop'],question:''};return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})};};
+ const result=await ai.assist(ready,'stop a door from hitting the wall','test-only-token','model/purpose-test',fetcher);assert.equal(calls,2);assert.equal(result.qualityChecked,true);assert.deepEqual(result.results.map(p=>p.productId),['902']);
+ assert.throws(()=>ai.parseSelection({ids:['invented'],question:''},new Map([['902',{}]])),/invalid_ai_response/);
+});
+
+test('feedback separates initial zero results from AI recovery and retains timing and search version',async()=>{
+ const searchId='d'.repeat(32);await feedback.event({consent:true,name:'search',eventId:'e'.repeat(32),searchId,query:'protect the wall behind my door',total:0});
+ await feedback.event({consent:true,name:'ai_assist',eventId:'f'.repeat(32),searchId,total:3,latencyMs:1200,version:'intent-and-selection-2:model/test'});
+ const summary=await feedback.summary(),row=summary.recent.find(r=>r.query==='protect the wall behind my door');assert.equal(row.total,0);assert.equal(row.aiResults,3);assert.equal(row.aiLatencyMs,1200);assert.equal(row.aiVersion,'intent-and-selection-2:modeltest');assert.equal(summary.aiRecoveries,1);
 });
