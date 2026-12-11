@@ -208,12 +208,16 @@ function requestedBrands(products, normalizedQuery) {
   return matches;
 }
 
-function prepareCatalog(products) {
-  const fields = new WeakMap(), brands = new Set();
+function prepareCatalog(products, {lazy = false} = {}) {
+  const cache = new WeakMap(), brands = new Set();
+  const fields = {get(product) {
+    if (!cache.has(product)) cache.set(product, productFields(product));
+    return cache.get(product);
+  }};
   for (const product of products) {
-    const prepared = productFields(product);
-    fields.set(product, prepared);
-    if (prepared.brand.length >= 3) brands.add(prepared.brand);
+    const brand = normalizeText(product.brand);
+    if (brand.length >= 3) brands.add(brand);
+    if (!lazy) fields.get(product);
   }
   return {products, fields, brands};
 }

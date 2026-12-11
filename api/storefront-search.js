@@ -2,7 +2,7 @@
 const {performance} = require("node:perf_hooks");
 const {getAiCatalogProducts} = require("./ai-product-catalog");
 const {searchCatalog, prepareCatalog, normalizeText, publicProduct, SENSITIVE_REQUEST} = require("./ai-product-search")._test;
-const {intentFilter}=require("../lib/storefront-intent");
+const {intentFilter,prepareIntentProduct}=require("../lib/storefront-intent");
 const searchContent=require("../lib/search-content-catalog");
 const {prepareLumber,searchLumber}=require("../lib/storefront-lumber");
 const {relatedQuery,prepareTerms,searchRelated}=require("../lib/storefront-terms");
@@ -24,8 +24,24 @@ function input(body) {
   return {query,page,pageSize};
 }
 function createHandler(readCatalog = getAiCatalogProducts) {
-  let indexedProducts=null, index=null, lumber=null, terms=null, enrichedProducts=null, enrichmentId="";
-  const rankedQueries=new Map();
+  let basicProducts=null, basic=null, indexed=null, building=null;
+  function basicIndex(products) {
+    if(basicProducts!==products){basicProducts=products;basic={lumber:prepareLumber(products),terms:prepareTerms(products)};}
+    return basic;
+  }
+  async function preparedIndex(products,enrichment) {
+    const id=enrichment?.id||"";
+    if(indexed?.source===products&&indexed.id===id)return indexed;
+    if(building?.source===products&&building.id===id)return building.promise;
+    const promise=(async()=>{
+      const content=await searchContent.read(products.map(p=>String(p.productId)),enrichment);
+      const enriched=products.map(p=>prepareIntentProduct(searchContent.merge(p,content.get(String(p.productId)))));
+      return {source:products,id,products:enriched,index:prepareCatalog(enriched,{lazy:true}),queries:new Map()};
+    })();
+    building={source:products,id,promise};
+    try{const ready=await promise;if(building?.promise===promise)indexed=ready;return ready;}
+    finally{if(building?.promise===promise)building=null;}
+  }
   return async function(req,res) {
     res.setHeader("Content-Type","application/json; charset=utf-8");
     res.setHeader("Cache-Control","private, no-store");
@@ -42,10 +58,17 @@ function createHandler(readCatalog = getAiCatalogProducts) {
       // A CMS product reference is an exact PID lookup, not a text search. An
       // unrelated manufacturer's MPN can be identical to a native product ID.
       if(request.productId){let product=catalog.products.find(p=>String(p.productId)===request.productId);if(product){const content=await searchContent.read([request.productId],enrichment);product=searchContent.merge(product,content.get(request.productId));}return send(200,{success:true,results:product?[publicProduct(product,1)]:[],total:product?1:0,page:1,pageSize:6,hasMore:false});}
-      if(indexedProducts!==catalog.products||enrichmentId!==(enrichment?.id||"")){indexedProducts=catalog.products;enrichmentId=enrichment?.id||"";const content=await searchContent.read(catalog.products.map(p=>String(p.productId)),enrichment);enrichedProducts=catalog.products.map(p=>searchContent.merge(p,content.get(String(p.productId))));index=prepareCatalog(enrichedProducts);lumber=prepareLumber(enrichedProducts);terms=prepareTerms(enrichedProducts);rankedQueries.clear();}
       const key=normalizeText(request.query);
-      let chosen=rankedQueries.get(key);
-      if(!chosen){chosen=searchRelated(terms,request.query);if(chosen===null)chosen=searchLumber(lumber,request.query);if(chosen===null)chosen=select(searchCatalog(enrichedProducts,relatedQuery(request.query),40,index,intentFilter(request.query)));rankedQueries.set(key,chosen);if(rankedQueries.size>32)rankedQueries.delete(rankedQueries.keys().next().value);}
+      // Lumber and board requests use their small, strict family indexes. They
+      // do not wait for thousands of unrelated long descriptions to tokenize.
+      const basic=basicIndex(catalog.products);
+      let chosen=searchRelated(basic.terms,request.query);
+      if(chosen===null)chosen=searchLumber(basic.lumber,request.query);
+      if(chosen===null){
+        const prepared=await preparedIndex(catalog.products,enrichment);
+        chosen=prepared.queries.get(key);
+        if(!chosen){chosen=select(searchCatalog(prepared.products,relatedQuery(request.query),40,prepared.index,intentFilter(request.query)));prepared.queries.set(key,chosen);if(prepared.queries.size>32)prepared.queries.delete(prepared.queries.keys().next().value);}
+      }
       const offset=(request.page-1)*request.pageSize,results=chosen.slice(offset,offset+request.pageSize).map((entry,i)=>publicProduct(entry.product,offset+i+1));
       const done=performance.now(),timing={catalogMs:Math.round(catalogDone-started),searchMs:Math.round(done-catalogDone),totalMs:Math.round(done-started)};
       res.setHeader("Server-Timing",`catalog;dur=${timing.catalogMs}, search;dur=${timing.searchMs}`);

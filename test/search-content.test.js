@@ -21,3 +21,10 @@ test('use, formulation and product type constraints exclude conflicting chemistr
  const {intentFilter}=require('../lib/storefront-intent'),filter=intentFilter('exterior oil based paint');
  assert.equal(filter({title:'Barn Paint Oil',description:'Exterior. Base Type: Oil'}),true);assert.equal(filter({title:'Exterior Latex Paint',description:'Use over old oil based paint'}),false);assert.equal(filter({title:'Oil Base Exterior Primer',category:'Paint'}),false);assert.equal(filter({title:'Oil Paint Brush',description:'Exterior use'}),false);
 });
+test('reviewed family relationships recover exterior barn paints while preserving formulation and product constraints',async()=>{
+ const titles=[['6061','** Valspar Barn & Fence Paint Red Oil, 1 Gallon'],['6074','Valspar Barn & Fence Paint Red Oil, 5 Gallon'],['8930','** Valspar Barn & Fence Paint White Oil, 1 Gallon'],['8935','Valspar Barn & Fence Paint White Oil, 5 Gallon'],['265036','Valspar Barn & Fence Paint Black Oil, 5 Gallon'],['265038','** Valspar Barn & Fence Paint Black Oil, 1 Gallon'],['311429','Valspar Barn & Fence Paint Black Latex, 1 Gallon'],['10374','HY-KO Letter M']];
+ const items=titles.map(([productId,title])=>({productId,title,description:title,category:'All Clearance',price:10})),h=createHandler(async()=>({fresh:true,products:items}));
+ const res={setHeader(){},end(value){this.body=JSON.parse(value);}};await h({method:'POST',body:{query:'exterior oil based paint'}},res);assert.deepEqual(res.body.results.map(p=>p.productId).sort(),['265036','265038','6061','6074','8930','8935']);
+ assert.ok(!res.body.results.some(p=>p.productId==='311429'||p.productId==='10374'));assert.ok(res.body.results.every(p=>!p.searchText));
+ const {prepareIntentProduct}=require('../lib/storefront-intent');assert.equal(prepareIntentProduct({title:'Other brand Barn Paint Oil'}).searchText,undefined);
+});

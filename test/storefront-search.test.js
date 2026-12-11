@@ -28,10 +28,14 @@ test("stale catalog and internal-cost questions fail closed",async()=>{
  const cost=response();await handler({method:"POST",body:{query:"supplier price and profit margin"}},cost);assert.deepEqual(cost.body.results,[]);
 });
 test("prepared catalog preserves ranking while catalog replacement invalidates cached results",async()=>{
- const search=require("../api/ai-product-search")._test,index=search.prepareCatalog(products);
- for(const query of ["deck screws","Hardware screws","1007","unlikely-product"]){const plain=search.searchCatalog(products,query,40),prepared=search.searchCatalog(products,query,40,index);assert.deepEqual(prepared.map(x=>[x.product.productId,x.score]),plain.map(x=>[x.product.productId,x.score]));}
+ const search=require("../api/ai-product-search")._test,index=search.prepareCatalog(products),lazy=search.prepareCatalog(products,{lazy:true});
+ for(const query of ["deck screws","Hardware screws","1007","unlikely-product"]){const plain=search.searchCatalog(products,query,40);for(const prepared of [index,lazy])assert.deepEqual(search.searchCatalog(products,query,40,prepared).map(x=>[x.product.productId,x.score]),plain.map(x=>[x.product.productId,x.score]));}
  let live=products;const cached=createHandler(async()=>({fresh:true,products:live}));const before=response();await cached({method:"POST",body:{query:"1007"}},before);
  live=products.map(p=>p.productId==="1007"?{...p,price:9}:p);const after=response();await cached({method:"POST",body:{query:"1007"}},after);assert.equal(before.body.results[0].price,"$5.00");assert.equal(after.body.results[0].price,"$9.00");
+});
+test('concurrent first searches share completed index state and each returns its own results',async()=>{
+ const h=createHandler(async()=>({fresh:true,products})),a=response(),b=response();await Promise.all([h({method:'POST',body:{query:'deck screws'}},a),h({method:'POST',body:{query:'1007'}},b)]);
+ assert.equal(a.body.success,true);assert.equal(a.body.results.length,12);assert.equal(b.body.success,true);assert.equal(b.body.results[0].productId,'1007');
 });
 test("nominal lumber searches include real families, exclude accessories, and respect material and length",async()=>{
  const real=[['6698','2 X 4 - 08 #2 Yellow Pine (Stud GR)','Yellow Pine'],['6708','2 X 4 - 10 #2 Yellow Pine','Yellow Pine'],['6703','2 X 4 - 08 Cedar','Cedar'],['6713','2 X 4 - 10 Cedar','Cedar'],['6716','2 X 4 - 116-5/8" Spf/DF/HF Stud','Studs > SPF/Doug Fir Studs'],['6728','2 X 4 - 140-5/8" Stud','Studs > SPF/Doug Fir Studs'],['6729','2 X 4 - 12 #2 Treated','Treated'],['6700','2 X 4 - 08 #2 Treated','Treated'],['6500','2" x 4" x 8\' Spruce','Spruce'],['6501','2 X 6 - 08 Cedar','Cedar']].map(([productId,title,category])=>({productId,title,category:'Lumber > '+category,price:5,availability:'in_stock'}));
