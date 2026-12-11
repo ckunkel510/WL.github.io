@@ -15,7 +15,7 @@
 
   if (window.WLAnalytics) return;
 
-  var VERSION = "1.9.0";
+  var VERSION = "1.9.1";
   var EVENT_NAME = "wl_analytics_event";
   var GA_MEASUREMENT_ID = "G-4ZLV1YB6GY";
   var META_PIXEL_ID = "188974749776655";
@@ -550,7 +550,11 @@
     var rows = Array.from(panel.querySelectorAll(".shopping-cart-item")), quantities = [], invalid = false;
     rows.forEach(function (row) {
       var link = findProductLink(row), id = productIdFromLink(link);
-      if (!id) { invalid = true; return; }
+      if (!id) {
+        // Native WebTrack uses the product-row class on its column heading too.
+        if (!row.querySelector("input") && /^Product\s*Stock\s+Price\s+Quantity\s+Total$/i.test(text(row))) return;
+        invalid = true; return;
+      }
       if (id !== pid) return;
       var input = row.querySelector("input[id*='_qty_'], input[id*='Quantity'], input[id*='Qty']");
       var quantity = input && Number(input.value);

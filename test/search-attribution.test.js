@@ -99,3 +99,11 @@ test('native cart proof rejects missing and ambiguous rows rather than assuming 
   const duplicate=cart(1),panel=duplicate.getElementById();const row=panel.querySelectorAll()[0];duplicate.getElementById=()=>({querySelectorAll:()=>[row,row]});
   assert.equal(f.api._test.nativeSearchCartQuantity(duplicate,'85'),null);
 });
+test('the real native column header is ignored, while an incomplete product row still blocks confirmation',()=>{
+  const f=setup(), page=cart(1), row=page.getElementById().querySelectorAll()[0];
+  const header={textContent:'ProductStock Price Quantity Total',querySelector:()=>null};
+  page.getElementById=()=>({querySelectorAll:()=>[header,row]});
+  assert.equal(f.api._test.nativeSearchCartQuantity(page,'85'),1);
+  page.getElementById=()=>({querySelectorAll:()=>[{textContent:'Loading product',querySelector:()=>null},row]});
+  assert.equal(f.api._test.nativeSearchCartQuantity(page,'85'),null);
+});
