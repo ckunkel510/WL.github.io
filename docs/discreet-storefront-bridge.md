@@ -42,3 +42,13 @@ Each Add now requires a two-minute native quote. The adapter reads a fresh nativ
 Thirty focused tests pass, including paginated/40-candidate responses, singular exact IDs, unchanged chat cap, public field allowlist, stock unknown handling, changed/expired quotes, account switch during inspection, cumulative quantities, replay and uncertain mutation barriers.
 
 The WebTrack reboot cleared the browser's ckunkel2 session. Browser saved login offered only ckunkel, which was not used. Native price/stock parsing was inspected read-only; authenticated live quote and quantity tests must be completed after the owner restores ckunkel2. No cart mutation has occurred during Pilot 2 development.
+
+## Pilot 2 live commerce proof
+
+The owner restored the native ckunkel2 session during development. Verified the native account-settings heading and Caldwell store. Native signed-in selling price matched the Wix workbench exactly and differed from the catalog/public price, confirming why catalog price cannot substitute for account pricing. All seven store quantities matched the native ShowStock table.
+
+Live adds of 2 and then 3 of the same new test SKU produced exactly quantity 5, preserving the complete original basket. Closing the native connection disabled Add; reconnecting retained the exact native basket and refreshed the live quote. The known test line was individually deleted and the complete original three-line basket/quantities were proved restored. No order, saved-list or account change was made.
+
+Initial larger-page observations were 3.63s for twelve Kwikset results and 2.63s for ten star-bit results. The shopping endpoint now caches prepared product fields and a bounded 32 query result sets, invalidated when the catalog array changes. The source freshness guard remains in place. The first observed query after this deployment was 3.73s; a subsequent star-bit query rendered in 0.384s. These are bounded owner-session observations, not production load or percentile guarantees. Final pagination timings are in the local verification artifact.
+
+Thirty-one focused checks pass, including cached/uncached rank equivalence and catalog replacement invalidation. Product photos are constrained to their card boxes after visual browser inspection. Search page size is chosen at a new search when the Wix iframe has its final width; narrow frames retain smaller pages.
