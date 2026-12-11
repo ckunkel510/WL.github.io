@@ -38,3 +38,9 @@ test("nominal lumber searches include real families, exclude accessories, and re
  assert.deepEqual((await search('2x4x8 cedar')).map(p=>p.productId),['6703']);assert.ok((await search('2x4 treated')).every(p=>/Treated/.test(p.title)));assert.ok((await search('2x4 spruce')).every(p=>/Spruce|Spf|Stud/.test(p.title)));
  assert.deepEqual(await search('2x4x16 cedar'),[]);assert.equal((await search('2x4 joist hanger'))[0].productId,'1234');
 });
+test("sheetrock, gypsum, drywall and plasterboard share boards without mixing tape, compound or other thicknesses",async()=>{
+ const rows=[['3386','1/2" 4X8 Gypsum Board','Gypsum > 1/2 Ultralight'],['3148','1/2" 4X12 Gypsum Board','Gypsum > 1/2 Ultralight'],['3459','1/2" 4X8 Mold-Tough Sheetrock','Gypsum > Mold Tough'],['4007','1/4" 4X8 Gypsum Board','Gypsum > Other Gypsum'],['25719','Sheetrock Joint Tape','Paint > Drywall Tapes'],['4321','Ready Mix Joint Compound','Gypsum > Joint Compounds']].map(([productId,title,category])=>({productId,title,category,price:4}));
+ const h=createHandler(async()=>({fresh:true,products:rows}));async function search(query){const r=response();await h({method:'POST',body:{query}},r);return r.body.results;}
+ for(const term of ['sheetrock','gypsum','drywall','plasterboard'])assert.deepEqual((await search(term)).map(p=>p.productId).sort(),['3148','3386','3459','4007']);
+ assert.deepEqual((await search('1/2 sheetrock 4x8')).map(p=>p.productId).sort(),['3386','3459']);assert.deepEqual((await search('1/4 drywall')).map(p=>p.productId),['4007']);assert.deepEqual((await search('sheetrock mud')).map(p=>p.productId),['4321']);assert.equal((await search('sheetrock tape'))[0].productId,'25719');
+});
