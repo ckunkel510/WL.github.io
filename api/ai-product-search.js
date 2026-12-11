@@ -207,19 +207,32 @@ function requestedBrands(products, normalizedQuery) {
   return matches;
 }
 
-function searchCatalog(products, query, limit = 5) {
+function prepareCatalog(products) {
+  const fields = new WeakMap(), brands = new Set();
+  for (const product of products) {
+    const prepared = productFields(product);
+    fields.set(product, prepared);
+    if (prepared.brand.length >= 3) brands.add(prepared.brand);
+  }
+  return {products, fields, brands};
+}
+
+function searchCatalog(products, query, limit = 5, prepared) {
   const normalizedQuery = normalizeText(query);
   const queryTokens = tokens(normalizedQuery);
   if (!normalizedQuery || !queryTokens.length) return [];
   const compactQuery = normalizedQuery.replace(/\s+/g, "");
-  const brandGuard = requestedBrands(products, normalizedQuery);
+  const ready = prepared?.products === products ? prepared : null;
+  const brandGuard = ready
+    ? new Set(Array.from(ready.brands).filter(brand => (` ${normalizedQuery} `).includes(` ${brand} `)))
+    : requestedBrands(products, normalizedQuery);
   const queryDimension = dimensionalSignature(query);
   const genericDrillRequest = queryTokens.includes("drill") &&
     !queryTokens.some((token) => ["angle", "driver", "hammer", "magnetic", "mixer", "rotary", "sds"].includes(token));
   const ranked = [];
 
   for (const product of products) {
-    const fields = productFields(product);
+    const fields = ready?.fields.get(product) || productFields(product);
     if (brandGuard.size && !brandGuard.has(fields.brand)) continue;
     const exactIdentifier = fields.identifiers.some((value) => value.replace(/\s+/g, "") === compactQuery);
     const exactPhrase = fields.searchable.includes(normalizedQuery);
@@ -572,6 +585,7 @@ module.exports._test = {
   formatSearchResponse,
   normalizeText,
   publicProduct,
+  prepareCatalog,
   searchCatalog,
   searchProductGroups,
   selectRelevantMatches,
@@ -579,3 +593,4 @@ module.exports._test = {
   sensitiveResponse,
   tokens
 };
+

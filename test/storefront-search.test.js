@@ -22,3 +22,9 @@ test("stale catalog and internal-cost questions fail closed",async()=>{
  const stale=response();await createHandler(async()=>({fresh:false,products}))({method:"POST",body:{query:"deck screws"}},stale);assert.equal(stale.statusCode,503);
  const cost=response();await handler({method:"POST",body:{query:"supplier price and profit margin"}},cost);assert.deepEqual(cost.body.results,[]);
 });
+test("prepared catalog preserves ranking while catalog replacement invalidates cached results",async()=>{
+ const search=require("../api/ai-product-search")._test,index=search.prepareCatalog(products);
+ for(const query of ["deck screws","Hardware screws","1007","unlikely-product"]){const plain=search.searchCatalog(products,query,40),prepared=search.searchCatalog(products,query,40,index);assert.deepEqual(prepared.map(x=>[x.product.productId,x.score]),plain.map(x=>[x.product.productId,x.score]));}
+ let live=products;const cached=createHandler(async()=>({fresh:true,products:live}));const before=response();await cached({method:"POST",body:{query:"1007"}},before);
+ live=products.map(p=>p.productId==="1007"?{...p,price:9}:p);const after=response();await cached({method:"POST",body:{query:"1007"}},after);assert.equal(before.body.results[0].price,"$5.00");assert.equal(after.body.results[0].price,"$9.00");
+});
