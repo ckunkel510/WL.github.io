@@ -28,3 +28,9 @@ test('AI interprets a catalog-wide request, returns only real IDs and never rela
 test('browser private keys can remain non-extractable while public setup keys are exportable',async()=>{
  const keys=await crypto.webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);assert.equal(keys.privateKey.extractable,false);assert.ok((await crypto.webcrypto.subtle.exportKey('spki',keys.publicKey)).byteLength>0);
 });
+
+test('AI authorization failures expose only a safe diagnostic type, never provider messages',async()=>{
+ const ready=index.materialize(index.compile([{productId:'91',title:'Garden hose washer'}]),{id:'test-ai-errors',count:1});
+ const fetcher=async()=>({ok:false,status:403,json:async()=>({error:{type:'customer_verification_required',message:'private provider diagnostic must not leave the service'}})});
+ await assert.rejects(ai.assist(ready,'replace hose washer','test-only-token','model/error-test',fetcher),error=>error.message==='ai_not_connected'&&error.detail==='403:customer_verification_required'&&!JSON.stringify(error).includes('private provider'));
+});
