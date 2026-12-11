@@ -69,8 +69,12 @@ function canonicalToken(token) {
 }
 
 function tokens(value) {
+  return normalizedTokens(normalizeText(value));
+}
+
+function normalizedTokens(value) {
   return Array.from(new Set(
-    normalizeText(value)
+    value
       .split(" ")
       .map(canonicalToken)
       .filter((token) => token && !STOP_WORDS.has(token))
@@ -149,26 +153,28 @@ function productFields(product) {
   const brand = normalizeText(product.brand);
   const category = normalizeText(product.category);
   const identifiers = [product.productId, product.productCode, product.gtin, product.mpn].map(normalizeText).filter(Boolean);
+  const description = product.searchText && String(product.searchText).includes(String(product.description || ""))
+    ? product.searchText : [product.description, product.searchText].join(" ");
   const searchable = normalizeText([
     product.productCode,
     product.title,
     product.brand,
     product.category,
-    product.description,
-    product.searchText,
+    description,
     product.gtin,
     product.mpn
   ].join(" "));
+  let searchableTokens;
   return {
     brand,
-    categoryTokens: new Set(tokens(category)),
+    categoryTokens: new Set(normalizedTokens(category)),
     code,
     dimension: dimensionalSignature(product.title),
     identifiers,
     searchable,
-    searchableTokens: new Set(tokens(searchable)),
+    get searchableTokens() { return searchableTokens || (searchableTokens = new Set(normalizedTokens(searchable))); },
     title,
-    titleTokens: new Set(tokens(title))
+    titleTokens: new Set(normalizedTokens(title))
   };
 }
 
@@ -245,21 +251,29 @@ function searchCatalog(products, query, limit = 5, prepared, eligibleProduct) {
     const exactDimension = !!queryDimension && (
       fields.dimension === queryDimension || fields.dimension.startsWith(`${queryDimension}x`)
     );
-    let matched = 0;
     let titleMatched = 0;
     let categoryMatched = 0;
     let totalWeight = 0;
     for (const token of queryTokens) {
       const weight = tokenWeight(token);
-      const overall = tokenMatchScore(token, fields.searchableTokens);
       totalWeight += weight;
-      matched += overall * weight;
       titleMatched += tokenMatchScore(token, fields.titleTokens) * weight;
       categoryMatched += tokenMatchScore(token, fields.categoryTokens) * weight;
     }
-    const coverage = matched / totalWeight;
     const titleCoverage = titleMatched / totalWeight;
     const categoryCoverage = categoryMatched / totalWeight;
+
+    // The same title/category eligibility rules can reject an unrelated row
+    // before tokenizing its full specifications. Phrase/ID/dimension matches
+    // retain the existing ranking path.
+    if (!exactIdentifier && !exactDimension && !exactPhrase) {
+      if (queryTokens.length === 1) {
+        if (titleCoverage < 0.7 && categoryCoverage < 0.7 && !fields.code.includes(normalizedQuery)) continue;
+      } else if (titleCoverage < 0.45 && categoryCoverage < 0.5) continue;
+    }
+    let matched = 0;
+    for (const token of queryTokens) matched += tokenMatchScore(token, fields.searchableTokens) * tokenWeight(token);
+    const coverage = matched / totalWeight;
 
     if (!exactIdentifier) {
       if (queryTokens.length === 1) {
