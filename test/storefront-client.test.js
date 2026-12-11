@@ -69,3 +69,10 @@ test('consented private feedback covers any search, product selection and only c
  await f.ready();assert.equal(f.privateCalls.filter(x=>x.payload.name==='add_confirmed').length,0);f.reply({confirmed:true,quantity:1,cartCount:4});await f.ready();await f.ready();
  const events=f.privateCalls.filter(x=>x.payload.name).map(x=>x.payload);assert.ok(events.some(x=>x.name==='search'&&x.query==='replacement garden hose washer'));assert.ok(events.some(x=>x.name==='result_click'));assert.ok(events.some(x=>x.name==='product_view'));assert.equal(events.filter(x=>x.name==='add_confirmed').length,1);assert.ok(!JSON.stringify(events).includes('unitPrice'));assert.ok(f.parentMessages.some(x=>x.value.event_name==='pilot_add_confirmed'));
 });
+
+test('answering an AI clarification waits for pending pricing and verifies the native account before continuing',async()=>{
+ const f=fixture({device:true,autoPrices:false});await f.connect();assert.equal(f.messages.at(-1).action,'prices');
+ f.els.get('feedback-message').textContent='old answer';f.els.get('ai-detail').value='wall mounted';await f.els.get('ai-refine').submit({preventDefault(){}});assert.equal(f.messages.at(-1).action,'prices');assert.equal(f.els.get('feedback-message').textContent,'');
+ f.reply({prices:[],expiresAt:Date.now()+120000});assert.equal(f.messages.at(-1).action,'status');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);
+ f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();const requests=f.privateCalls.filter(x=>x.path==='/api/storefront-assist');assert.equal(requests.length,1);assert.equal(requests[0].payload.query,'Kwikset wall mounted');
+});
