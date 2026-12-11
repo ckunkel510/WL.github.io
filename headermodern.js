@@ -13,6 +13,14 @@
   // associated with analytics, tracking, events, or commerce before execution.
   var ANALYTICS_URL = "https://ckunkel510.github.io/WL.github.io/wl-site.js?v=20261211-search-attribution-4";
   var SMART_SEARCH_URL = "https://ckunkel510.github.io/WL.github.io/smart-search.js?v=20261211-search-attribution-1";
+  // Discreet owner pilot only. The receiver independently verifies the native
+  // ckunkel2 sign-in; URL flags or localStorage are never authorization.
+  if (new URLSearchParams(window.location.search || "").get("wlStorefrontPilot") === "1" &&
+      /^\/(?:Default|Products|ProductDetail|ShoppingCart)\.aspx$/i.test(window.location.pathname || "")) {
+    var storefrontPilot = document.createElement("script");
+    storefrontPilot.src = "https://ckunkel510.github.io/WL.github.io/StorefrontBridge.js?v=20261211-pilot-1";
+    storefrontPilot.defer = true; document.head.appendChild(storefrontPilot);
+  }
   var ACCESSIBILITY_URL = "https://ckunkel510.github.io/WL.github.io/Accessibility.js?v=20261112-2";
   var HOLIDAY_SHOP_URL = "https://ckunkel510.github.io/WL.github.io/HolidayShop.js?v=20261113-merry100-1";
   var ADDRESS_MANAGER_URL = "https://ckunkel510.github.io/WL.github.io/AddressManagement.js?v=20260707-2";
@@ -3990,4 +3998,5 @@
     }, 250);
   });
 })();
+
 
