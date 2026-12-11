@@ -1,6 +1,6 @@
 # Search to product to cart measurement — December 11, 2026
 
-Analytics 1.9.2 carries a sanitized search term and the numeric product ID on existing `select_item`, `view_item`, and `add_to_cart` events. There is one existing GA4 transport; no extra Google tag or forwarding tag is installed.
+Analytics 1.9.3 carries a sanitized search term and the numeric product ID on existing `select_item`, `view_item`, and `add_to_cart` events. There is one existing GA4 transport; no extra Google tag or forwarding tag is installed.
 
 ## Attribution
 
@@ -31,6 +31,6 @@ The tables compare recorded activity, not a deduplicated submitted-query funnel 
 
 ## Verification and release
 
-Focused tests cover query/product matching across documents, replacement and expiry, personal-data-shaped terms, direct opens without fake clicks, exact native cart deltas, unknown/mismatched cart proof, and repeated observer callbacks. Existing analytics, checkout/purchase guards, native mutation and single-result navigation suites remain required. All 85 focused tests passed before release. Live verification uses a reversible guest cart item and Google Tag Assistant; no order submission is needed. Publish only the narrow runtime, loader, tests and this document, preserving unrelated shipping work.
+Focused tests cover query/product matching across documents, replacement and expiry, personal-data-shaped terms, direct opens without fake clicks, exact native cart deltas, unknown/mismatched cart proof, and repeated observer callbacks. Existing analytics, checkout/purchase guards, native mutation and single-result navigation suites remain required. All 87 focused tests passed before release. Live verification uses a reversible guest cart item and Google Tag Assistant; no order submission is needed. Publish only the narrow runtime, loader, tests and this document, preserving unrelated shipping work.
 
 Restore with a new revert commit for these exact hunks. Pre-release main was 4fec7a4e7048afa275b210ea9811957afafde678; do not reset the branch or overwrite later unrelated changes.

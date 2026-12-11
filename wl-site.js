@@ -15,7 +15,7 @@
 
   if (window.WLAnalytics) return;
 
-  var VERSION = "1.9.2";
+  var VERSION = "1.9.3";
   var EVENT_NAME = "wl_analytics_event";
   var GA_MEASUREMENT_ID = "G-4ZLV1YB6GY";
   var META_PIXEL_ID = "188974749776655";
@@ -578,7 +578,10 @@
 
   function prepareSearchCartBaseline(item) {
     if (!item || !searchSelections().some(function (record) { return record.product_id === item.item_id; }) || searchCartBaseline) return;
-    if (safeStorage(window.sessionStorage, "get", PENDING_ADD_STORAGE_KEY)) return;
+    try {
+      var pending = JSON.parse(safeStorage(window.sessionStorage, "get", PENDING_ADD_STORAGE_KEY) || "null");
+      if (pending && pending.item && String(pending.item.item_id) === item.item_id) return;
+    } catch (_) {}
     var baseline = {product_id:item.item_id, quantity:null, at:Date.now()};
     searchCartBaseline = baseline;
     fetchSearchCartQuantity(item.item_id).then(function (quantity) { baseline.quantity = quantity; });
@@ -597,6 +600,9 @@
       if (safeStorage(window.sessionStorage, "get", PENDING_ADD_STORAGE_KEY) !== raw) return;
       safeStorage(window.sessionStorage, "remove", PENDING_ADD_STORAGE_KEY);
       var added = Number(pending.item.quantity), expected = pending.before + added;
+      if (typeof quantity === "number" && Number.isFinite(quantity) && quantity >= 0) {
+        searchCartBaseline = {product_id:String(pending.item.item_id), quantity:quantity, at:Date.now()};
+      }
       if (quantity === null || !Number.isFinite(added) || added <= 0 || Math.abs(quantity - expected) > 0.000001) {
         pushEvent("search_cart_unconfirmed", Object.assign({}, pending.searchContext, {error_code:quantity === null ? "native_cart_unavailable" : "native_add_not_confirmed"}));
         return;

@@ -92,6 +92,19 @@ test('a pending add keeps its original term despite a later selection for the sa
   const f=setup({reply:cart(0)});select(f,'original');f.api._test.prepareSearchCartBaseline({item_id:'85'});await tick();f.api._test.queueAddToCart({item_id:'85',quantity:1});
   select(f,'later');const next=setup({session:f.session,reply:cart(1)});next.api._test.emitQueuedAddToCart();await tick();assert.equal(hits(next,'add_to_cart')[0].search_term,'original');
 });
+test('a pending action for another product cannot prevent a new product baseline',async()=>{
+  const f=setup({reply:cart(0)});select(f,'pvc');
+  f.session.setItem('wl_analytics_pending_add_v1',JSON.stringify({item:{item_id:'97'},created_at:Date.now()}));
+  f.api._test.prepareSearchCartBaseline({item_id:'85'});await tick();
+  f.api._test.queueAddToCart({item_id:'85',quantity:1});
+  assert.equal(JSON.parse(f.session.getItem('wl_analytics_pending_add_v1')).before,0);
+});
+test('a confirmed add updates the baseline for a second add of the same product',async()=>{
+  const f=setup({reply:cart(0)});select(f,'pvc');f.api._test.prepareSearchCartBaseline({item_id:'85'});await tick();f.api._test.queueAddToCart({item_id:'85',quantity:1});
+  const next=setup({session:f.session,reply:cart(1)});next.api._test.emitQueuedAddToCart();await tick();
+  next.api._test.queueAddToCart({item_id:'85',quantity:2});
+  assert.equal(JSON.parse(next.session.getItem('wl_analytics_pending_add_v1')).before,1);
+});
 test('native cart proof rejects missing and duplicate inputs rather than assuming an empty basket',()=>{
   const f=setup();assert.equal(f.api._test.nativeSearchCartQuantity(cart(0),'85'),0);
   assert.equal(f.api._test.nativeSearchCartQuantity(cart(1),'85'),1);
