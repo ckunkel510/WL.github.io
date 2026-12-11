@@ -11,7 +11,7 @@ function fixture(){
  doc.getElementById('query');
  vm.runInNewContext('('+client.toString()+')()',context);
  const ready=()=>new Promise(r=>setImmediate(r));
- function reply(fields){const request=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:request.channel,id:request.id,action:request.action,ok:true,...fields}});}
+ function reply(fields){const request=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:request.channel,id:request.id,ok:true,...fields}});}
  async function connect(){await ready();els.get('connect').onclick();timers.at(-1)();const hello=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:hello.channel,action:'ready',build:'20261211-pilot-2'}});reply({canAdd:true,store:'Caldwell',cartCount:3});}
  const cards=()=>els.get('results').children,control=i=>cards()[i].children.find(x=>x.tag==='div'&&x.className==='card-controls'),button=i=>control(i).children[1];
  function quote(pid='1584'){const req=messages.at(-1);reply({product:{pid,quoteId:req.id,unitPriceCents:2757,unit:'ea',canAdd:true,store:'Caldwell',stock:[{store:'Caldwell',available:10}],expiresAt:now+120000}});}
