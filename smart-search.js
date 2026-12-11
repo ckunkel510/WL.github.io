@@ -3,7 +3,7 @@
 
   if (window.WLSmartSearch) return;
 
-  var BUILD = "20261016-4";
+  var BUILD = "20261211-search-attribution-1";
   var API_URL = "https://wl-upsrates.vercel.app/api/smart-search-suggestions?v=" + BUILD;
   var RESULTS_PANEL_ID = "ctl00_PageBody_ProductGroupStandardPanel";
   var ATTRIBUTION_KEY = "wl_product_discovery_attribution_v1";
@@ -141,7 +141,10 @@
         var panel = page.getElementById(RESULTS_PANEL_ID);
         var destination = panel ? singleResultDestination(panel, true) : "";
         cancel();
-        if (destination && analyticsReady()) track("search", { search_term: term });
+        if (destination && analyticsReady()) {
+          track("search", { search_term: term });
+          rememberDirectDestination(term, destination);
+        }
         window.location.assign(destination || resultsUrl);
       }).catch(function () {
         if (active !== request || sourceUrl !== window.location.href || cleanText(input.value, 160) !== term) return;
@@ -164,9 +167,19 @@
     if (window.top !== window) return false;
     var destination = singleResultDestination(panel);
     if (!destination) return false;
+    rememberDirectDestination(searchTerm(), destination);
     // Replace the intermediate search entry so Back cannot bounce to the product.
     window.location.replace(destination);
     return true;
+  }
+
+  function rememberDirectDestination(term, destination) {
+    // Opening a sole native match is a direct result, never a fabricated click.
+    try {
+      if (window.WLAnalytics && typeof window.WLAnalytics.recordSearchDestination === "function") {
+        window.WLAnalytics.recordSearchDestination(term, destination);
+      }
+    } catch (_) {}
   }
 
   function analyticsReady() {
@@ -458,6 +471,7 @@
         selectedItems[0].index = index;
         track("select_item", {
           search_term: term,
+          search_result_source: /^search_recovery/.test(payload.listId || "") ? "recovery" : "merchandising",
           item_list_id: payload.listId,
           item_list_name: payload.listName,
           recommendation_algorithm: payload.algorithm,
@@ -662,3 +676,4 @@
 
   ready(function () { installDirectSearch(); waitForResultsPanel(); });
 })(window, document);
+

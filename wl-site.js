@@ -15,7 +15,7 @@
 
   if (window.WLAnalytics) return;
 
-  var VERSION = "1.8.8";
+  var VERSION = "1.9.0";
   var EVENT_NAME = "wl_analytics_event";
   var GA_MEASUREMENT_ID = "G-4ZLV1YB6GY";
   var META_PIXEL_ID = "188974749776655";
@@ -27,6 +27,10 @@
   var EXPERIMENT_STORAGE_KEY = "wl_analytics_experiment_v1";
   var RECOMMENDATION_STORAGE_KEY = "wl_pdp_recommendation_attribution_v1";
   var DISCOVERY_STORAGE_KEY = "wl_product_discovery_attribution_v1";
+  var SEARCH_STORAGE_KEY = "wl_search_product_context_v1";
+  var SEARCH_MAX_AGE_MS = 30 * 60 * 1000;
+  var searchCartBaseline = null;
+  var searchCartCheckPending = false;
   var CART_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
   var RECOMMENDATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
   var REVIEW_STORAGE_KEY = "wl_analytics_review_v2";
@@ -48,6 +52,8 @@
     search_results_enhanced: true,
     search_refine_click: true,
     search_suggestion_click: true,
+    search_add_to_cart_click: true,
+    search_cart_unconfirmed: true,
     view_item_list: true,
     select_item: true,
     view_item: true,
@@ -451,7 +457,7 @@
 
     parameters=Object.assign({},parameters);
     if ((/^guest_checkout_/.test(name) || name==='guest_details_complete') && !parameters.ecommerce) parameters.ecommerce=ecommerce(cartItems(),null);
-    var enriched = Object.assign({}, experimentContext(), emailCampaignContext(false), recommendationContext(name, parameters));
+    var enriched = Object.assign({}, experimentContext(), emailCampaignContext(false), searchProductContext(name, recommendationContext(name, parameters)));
     var payload = sanitize(enriched, "", 0) || {};
     payload.sign_in_state = document.querySelector("a[href*='SignOut=1' i]") ? "signed_in" : "signed_out";
     if (/checkout|cart|shipping|payment|purchase|guest_details/.test(name)) payload.checkout_context=document.getElementById('ctl00_EmployeeStatusBar_LogonBarPanel') ? 'staff_assisted' : 'customer';
@@ -477,6 +483,129 @@
     if (sent[key]) return false;
     sent[key] = true;
     return pushEvent(name, parameters);
+  }
+
+  // Product-scoped, short-lived context: a different search never credits an
+  // unrelated product. No visitor ID, full URL, or cross-session history.
+  function searchSelections() {
+    var records;
+    try { records = JSON.parse(safeStorage(window.sessionStorage, "get", SEARCH_STORAGE_KEY) || "[]"); } catch (_) { records = []; }
+    return (Array.isArray(records) ? records : []).filter(function (record) {
+      return /^\d{1,20}$/.test(String(record && record.product_id || "")) &&
+        cleanString(record.search_term) && ["native", "recovery", "merchandising", "direct"].includes(record.search_result_source) &&
+        Number.isFinite(record.at) && Date.now() - record.at >= 0 && Date.now() - record.at < SEARCH_MAX_AGE_MS;
+    }).slice(-12);
+  }
+
+  function searchFields(record) {
+    if (!record) return {};
+    return { search_term: cleanString(record.search_term), product_id: String(record.product_id),
+      search_result_source: record.search_result_source,
+      search_result_rank: Number.isInteger(record.search_result_rank) && record.search_result_rank > 0 ? record.search_result_rank : undefined };
+  }
+
+  function rememberSearchSelection(pid, term, source, rank) {
+    if (!/^\d{1,20}$/.test(String(pid || ""))) return null;
+    var records = searchSelections().filter(function (record) { return record.product_id !== String(pid); });
+    var record = cleanString(term) && ["native", "recovery", "merchandising", "direct"].includes(source) ?
+      Object.assign({ at: Date.now() }, searchFields({product_id:pid, search_term:term, search_result_source:source, search_result_rank:rank})) : null;
+    if (record) records.push(record);
+    safeStorage(window.sessionStorage, "set", SEARCH_STORAGE_KEY, JSON.stringify(records.slice(-12)));
+    return record;
+  }
+
+  function searchProductContext(name, parameters) {
+    var source = parameters || {}, items = source.ecommerce && source.ecommerce.items || [];
+    if (name === "view_item_list" && source.item_list_name === "Search Results" && pageType() === "product_list") {
+      return Object.assign({}, source, {search_term:getSearchTerm() || undefined, search_result_source:"native"});
+    }
+    if (!["select_item", "view_item", "add_to_cart"].includes(name) || items.length !== 1 || source.cart_action) return source;
+    var pid = String(items[0].item_id || ""), record;
+    if (name === "select_item") {
+      var kind = source.search_result_source || (source.search_term ? "recovery" : "");
+      record = rememberSearchSelection(pid, source.search_term, kind, Number(items[0].index) + 1);
+    } else {
+      record = searchSelections().find(function (candidate) { return candidate.product_id === pid; });
+      // An in-flight native add keeps its own query even if another query or
+      // selection happened while the native postback was completing.
+      if (name === "add_to_cart" && source.search_cart_confirmation === "native_quantity" && cleanString(source.search_term)) {
+        record = Object.assign({}, source, {product_id:pid});
+      }
+    }
+    if (!record) return source;
+    return Object.assign({}, source, searchFields(record));
+  }
+
+  function recordSearchDestination(term, destination) {
+    try {
+      var url = new URL(destination, window.location.href);
+      if (url.origin !== window.location.origin || !/^\/ProductDetail\.aspx$/i.test(url.pathname)) return false;
+      return !!rememberSearchSelection(url.searchParams.get("pid"), term, "direct", 1);
+    } catch (_) { return false; }
+  }
+
+  function nativeSearchCartQuantity(page, pid) {
+    var panel = page.getElementById("ctl00_PageBody_ShoppingCartDetailPanel");
+    if (!panel) return /your cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector(".mainContents"))) ? 0 : null;
+    var rows = Array.from(panel.querySelectorAll(".shopping-cart-item")), quantities = [], invalid = false;
+    rows.forEach(function (row) {
+      var link = findProductLink(row), id = productIdFromLink(link);
+      if (!id) { invalid = true; return; }
+      if (id !== pid) return;
+      var input = row.querySelector("input[id*='_qty_'], input[id*='Quantity'], input[id*='Qty']");
+      var quantity = input && Number(input.value);
+      if (!Number.isFinite(quantity) || quantity <= 0) invalid = true;
+      else quantities.push(quantity);
+    });
+    if (!rows.length) return /your cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector(".mainContents"))) ? 0 : null;
+    if (invalid || quantities.length > 1) return null;
+    return quantities.length ? quantities[0] : 0;
+  }
+
+  function fetchSearchCartQuantity(pid) {
+    if (typeof window.fetch !== "function" || typeof window.DOMParser !== "function") return Promise.resolve(null);
+    var controller = typeof window.AbortController === "function" ? new window.AbortController() : null;
+    var timeout = controller ? window.setTimeout(function () { controller.abort(); }, 8000) : null;
+    // Inert same-origin HTML only. Never execute fetched cart/checkout scripts.
+    return window.fetch("/ShoppingCart.aspx", {method:"GET", credentials:"same-origin", cache:"no-store", signal:controller ? controller.signal : undefined}).then(function (response) {
+      var url = new URL(response.url || "/ShoppingCart.aspx", window.location.href);
+      if (!response.ok || url.origin !== window.location.origin || !/^\/ShoppingCart\.aspx$/i.test(url.pathname)) return null;
+      return response.text().then(function (html) { return nativeSearchCartQuantity(new window.DOMParser().parseFromString(html, "text/html"), pid); });
+    }).catch(function () { return null; }).then(function (quantity) {
+      if (timeout !== null && typeof window.clearTimeout === "function") window.clearTimeout(timeout);
+      return quantity;
+    });
+  }
+
+  function prepareSearchCartBaseline(item) {
+    if (!item || !searchSelections().some(function (record) { return record.product_id === item.item_id; }) || searchCartBaseline) return;
+    if (safeStorage(window.sessionStorage, "get", PENDING_ADD_STORAGE_KEY)) return;
+    var baseline = {product_id:item.item_id, quantity:null, at:Date.now()};
+    searchCartBaseline = baseline;
+    fetchSearchCartQuantity(item.item_id).then(function (quantity) { baseline.quantity = quantity; });
+  }
+
+  function confirmSearchCartAdd(pending, raw) {
+    if (pending.from === pageToken || searchCartCheckPending) return false;
+    if (typeof pending.before !== "number" || !Number.isFinite(pending.before) || pending.before < 0) {
+      safeStorage(window.sessionStorage, "remove", PENDING_ADD_STORAGE_KEY);
+      pushEvent("search_cart_unconfirmed", Object.assign({}, pending.searchContext, {error_code:"native_baseline_unavailable"}));
+      return false;
+    }
+    searchCartCheckPending = true;
+    fetchSearchCartQuantity(String(pending.item.item_id)).then(function (quantity) {
+      searchCartCheckPending = false;
+      if (safeStorage(window.sessionStorage, "get", PENDING_ADD_STORAGE_KEY) !== raw) return;
+      safeStorage(window.sessionStorage, "remove", PENDING_ADD_STORAGE_KEY);
+      var added = Number(pending.item.quantity), expected = pending.before + added;
+      if (quantity === null || !Number.isFinite(added) || added <= 0 || Math.abs(quantity - expected) > 0.000001) {
+        pushEvent("search_cart_unconfirmed", Object.assign({}, pending.searchContext, {error_code:quantity === null ? "native_cart_unavailable" : "native_add_not_confirmed"}));
+        return;
+      }
+      pushEvent("add_to_cart", Object.assign({}, pending.searchContext, {search_cart_confirmation:"native_quantity",
+        ecommerce:ecommerce([pending.item], typeof pending.item.price === "number" ? pending.item.price * added : null)}));
+    });
+    return false;
   }
 
   function productIdFromLink(link) {
@@ -592,9 +721,15 @@
 
   function queueAddToCart(item) {
     if (!item) return;
+    var search = searchSelections().find(function (record) { return record.product_id === item.item_id; });
+    var baseline = searchCartBaseline;
+    if (search) pushEvent("search_add_to_cart_click", Object.assign({}, searchFields(search), {ecommerce:ecommerce([item], null)}));
     safeStorage(window.sessionStorage, "set", PENDING_ADD_STORAGE_KEY, JSON.stringify({
       created_at: Date.now(),
-      item: item
+      item: item,
+      from: pageToken,
+      searchContext: search ? searchFields(search) : undefined,
+      before: search && baseline && baseline.product_id === item.item_id && Date.now() - baseline.at < 120000 ? baseline.quantity : null
     }));
   }
 
@@ -609,6 +744,8 @@
         safeStorage(window.sessionStorage, "remove", PENDING_ADD_STORAGE_KEY);
         return false;
       }
+
+      if (pending.searchContext) return confirmSearchCartAdd(pending, raw);
 
       var confirmation = document.getElementById("customCartModal");
       if (!confirmation || text(confirmation).indexOf("Added to Cart!") === -1) return false;
@@ -996,7 +1133,7 @@
       if (queued && !purchaseIds().includes(transactionId)) { try { sendToGa4('purchase',queued); } catch (_) {} }
     },5000);
     currentReview=null;
-    [CART_STORAGE_KEY,CHECKOUT_STORAGE_KEY,REVIEW_STORAGE_KEY,PENDING_CART_KEY,PENDING_ADD_STORAGE_KEY].forEach(function (key) { safeStorage(window.sessionStorage,"remove",key); });
+    [CART_STORAGE_KEY,CHECKOUT_STORAGE_KEY,REVIEW_STORAGE_KEY,PENDING_CART_KEY,PENDING_ADD_STORAGE_KEY,SEARCH_STORAGE_KEY].forEach(function (key) { safeStorage(window.sessionStorage,"remove",key); });
     safeStorage(window.localStorage,"remove",CART_STORAGE_KEY);
     return true;
   }
@@ -1056,6 +1193,7 @@
       window.setTimeout(function () {
         var item = itemFromRoot(document, 0);
         if (!item) return;
+        prepareSearchCartBaseline(item);
         trackOnce("view_item:" + item.item_id, "view_item", {
           ecommerce: ecommerce([item], typeof item.price === "number" ? item.price : null)
         });
@@ -1108,7 +1246,7 @@
     trackCommercialIntent(target);
     if (/SignOut=1/i.test(target.getAttribute("href") || "")) {
       currentReview=null;
-      [CART_STORAGE_KEY,CHECKOUT_STORAGE_KEY,REVIEW_STORAGE_KEY,PENDING_CART_KEY,PENDING_ADD_STORAGE_KEY].forEach(function (key) { safeStorage(window.sessionStorage,"remove",key); });
+      [CART_STORAGE_KEY,CHECKOUT_STORAGE_KEY,REVIEW_STORAGE_KEY,PENDING_CART_KEY,PENDING_ADD_STORAGE_KEY,SEARCH_STORAGE_KEY].forEach(function (key) { safeStorage(window.sessionStorage,"remove",key); });
       safeStorage(window.localStorage,"remove",CART_STORAGE_KEY); return;
     }
 
@@ -1116,10 +1254,16 @@
     if (productLink && (pageType() === "product_list" || productLink.closest(".sflRow"))) {
       if (productLink.closest("[data-wl-self-tracked-product-list='true']")) return;
       var selected = itemForAction(productLink);
+      var clickedPid = productIdFromLink(productLink);
+      if (selected && selected.item_id !== clickedPid && /^\d{1,20}$/.test(clickedPid)) selected = {item_id:clickedPid, quantity:1};
       if (selected) {
+        var position = productCardFor(productLink).getAttribute?.("data-wl-list-position");
+        selected.index = position !== null && position !== undefined && /^\d+$/.test(position) ? Number(position) : undefined;
         selected.item_list_name = productLink.closest(".sflRow") ? "Saved for Later" : listName();
         pushEvent("select_item", {
           item_list_name: selected.item_list_name,
+          search_term: selected.item_list_name === "Search Results" ? getSearchTerm() : undefined,
+          search_result_source: selected.item_list_name === "Search Results" ? "native" : undefined,
           ecommerce: ecommerce([selected], typeof selected.price === "number" ? selected.price : null)
         });
       }
@@ -1232,6 +1376,7 @@
   window.WLAnalytics = {
     version: VERSION,
     track: pushEvent,
+    recordSearchDestination: recordSearchDestination,
     checkout: checkout,
     trackOnce: trackOnce,
     getCartSnapshot: readCartSnapshot,
@@ -1249,3 +1394,4 @@
     observeDynamicContent();
   });
 })(window, document);
+

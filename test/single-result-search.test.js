@@ -81,7 +81,7 @@ test('native Results 1-1 (of 1) format is accepted', async () => {
 function directHarness(options = {}) {
   const origin = 'https://webtrack.woodsonlumber.com';
   const events = new Map(), inputEvents = new Map(), attributes = new Map();
-  const navigations = [], requests = [], tracked = [];
+  const navigations = [], requests = [], tracked = [], directSelections = [];
   let resolveResults;
   const input = {
     value: options.term || '24082ypl',
@@ -111,7 +111,7 @@ function directHarness(options = {}) {
     location: {origin,href:origin+'/ProductDetail.aspx?pid=85',assign:url=>navigations.push(url)},
     AbortController,setTimeout,clearTimeout,addEventListener:(name,fn)=>events.set(name,fn),
     DOMParser: class {parseFromString() { return resultPage; }},
-    WLAnalytics: {track:(name,parameters)=>tracked.push({name,parameters})},
+    WLAnalytics: {track:(name,parameters)=>tracked.push({name,parameters}),recordSearchDestination:(term,destination)=>directSelections.push({term,destination})},
     fetch: async (url, config) => {
       requests.push({url,config});
       assert.ok(!url.includes('AccountSettings'),'public search does not read account settings');
@@ -130,7 +130,7 @@ function directHarness(options = {}) {
     await new Promise(resolve=>setImmediate(resolve));
     return prevented;
   }
-  return {api,navigations,requests,tracked,attributes,events,inputEvents,input,submit,resolve:()=>resolveResults?.()};
+  return {api,navigations,requests,tracked,directSelections,attributes,events,inputEvents,input,submit,resolve:()=>resolveResults?.()};
 }
 
 test('public search opens directly from source page without rendering result HTML', async () => {
@@ -142,6 +142,9 @@ test('public search opens directly from source page without rendering result HTM
   assert.equal(h.requests.filter(r=>r.url.includes('Products.aspx')).length,1);
   assert.equal(h.tracked.length,1);
   assert.equal(h.tracked[0].name,'search');
+  assert.equal(h.directSelections.length,1);
+  assert.equal(h.directSelections[0].term,'24082ypl');
+  assert.equal(h.directSelections[0].destination,h.navigations[0]);
   assert.equal(h.attributes.has('aria-busy'),false);
 });
 
@@ -155,6 +158,7 @@ test('multiple matches open normal results without duplicating the search analyt
   const h=directHarness({term:'YPL',multiple:true});await h.api.installDirectSearch();await h.submit();
   assert.match(h.navigations[0],/^\/Products\.aspx.*searchText=YPL$/);
   assert.equal(h.tracked.length,0);
+  assert.equal(h.directSelections.length,0);
 });
 
 for(const options of [{empty:true},{responseUrl:'https://webtrack.woodsonlumber.com/SignIn.aspx'},{failResults:true}])test('direct route falls back safely: '+JSON.stringify(options),async()=>{
@@ -198,3 +202,4 @@ test('direct product URLs omit the native return link to the skipped search',()=
   const h=harness({links:['ProductDetail.aspx?pid=6698&pg=0&returnUrl=%7e%2fProducts.aspx%3fsearchText%3d24082ypl']});
   assert.equal(h.api.singleResultDestination(h.panel),'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6698&pg=0');
 });
+
