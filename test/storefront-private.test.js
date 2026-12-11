@@ -22,6 +22,7 @@ test('AI interprets a catalog-wide request, returns only real IDs and never rela
  const fetcher=async(url,options)=>{calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');assert.ok(!options.body.includes('unitPrice'));return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({queries:['exterior paint'],question:''})}}]})};};
  const result=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.deepEqual(result.results.map(p=>p.productId),['6061']);assert.ok(result.results.every(p=>!p.price));assert.equal(calls,1);
  const cached=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(cached.cached,true);assert.equal(calls,1);
+ await feedback.event({consent:true,name:'search',eventId:'a'.repeat(32),searchId:'b'.repeat(32),query:'exterior oil based paint',total:6});await feedback.event({consent:true,name:'feedback',eventId:'c'.repeat(32),searchId:'b'.repeat(32),helpful:false});const revised=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(calls,2);assert.equal(revised.cached,false);
  assert.throws(()=>ai.parse({queries:['x'],question:'x'.repeat(181)}),/invalid_ai_response/);assert.equal(ai.constrained({title:'2 X 4 - 08 Cedar'},'2x4x12 cedar'),false);
 });
 test('browser private keys can remain non-extractable while public setup keys are exportable',async()=>{

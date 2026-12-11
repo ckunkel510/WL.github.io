@@ -7,5 +7,5 @@ module.exports=async function(req,res){
   const prepared=await catalog.active();if(!prepared)return send(503,{ok:false,error:'catalog_refreshing'});
   const token=process.env.AI_GATEWAY_API_KEY||req.headers['x-vercel-oidc-token']||process.env.VERCEL_OIDC_TOKEN,model=process.env.STOREFRONT_AI_MODEL;
   return send(200,await ai.assist(prepared,query,token,model));
- }catch(error){const allowed=['setup_required','private_access_required','request_replayed','ai_not_connected','ai_credit_required','ai_busy','pilot_daily_limit','invalid_ai_response'];const code=allowed.includes(error.message)?error.message:'ai_unavailable';return send(['setup_required','private_access_required','request_replayed'].includes(code)?403:503,{ok:false,error:code});}
+ }catch(error){const allowed=['setup_required','private_access_required','request_replayed','ai_not_connected','ai_credit_required','ai_busy','pilot_daily_limit','invalid_ai_response','ai_provider_request_invalid','ai_model_unavailable','ai_timeout'];const code=allowed.includes(error.message)?error.message:['AbortError','TimeoutError'].includes(error.name)?'ai_timeout':'ai_unavailable';return send(['setup_required','private_access_required','request_replayed'].includes(code)?403:503,{ok:false,error:code,...(error.detail?{detail:error.detail}:{})});}
 };
