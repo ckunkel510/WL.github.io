@@ -5,7 +5,7 @@
   else api.mount(root);
 })(typeof window === "object" ? window : null, function () {
   "use strict";
-  var BUILD = "20261211-pilot-2";
+  var BUILD = "20261211-pilot-3";
   var WT = "https://webtrack.woodsonlumber.com";
   var LAB = "https://wl-upsrates.vercel.app";
   var PENDING = "wl_storefront_pilot_pending_v1";
@@ -24,8 +24,12 @@
   function quantity(value, maximum) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= maximum ? n : null; }
   function request(value) {
     if (!value || value.type !== "wl:storefront:request" || value.version !== 1 || !/^[a-f0-9]{32}$/.test(value.id || "") || !/^[a-f0-9]{32}$/.test(value.channel || "")) return null;
-    if (Object.keys(value).some(function (key) { return !["type", "version", "id", "channel", "action", "pid", "quantity", "quoteId"].includes(key); })) return null;
+    if (Object.keys(value).some(function (key) { return !["type", "version", "id", "channel", "action", "pid", "pids", "quantity", "quoteId"].includes(key); })) return null;
     if (value.action === "status") return {id:value.id, channel:value.channel, action:"status"};
+    if (value.action === "prices") {
+      if (!Array.isArray(value.pids) || !value.pids.length || value.pids.length > 12 || value.pids.some(function(pid){return !/^[1-9]\d{0,19}$/.test(pid);}) || new Set(value.pids.map(String)).size !== value.pids.length) return null;
+      return {id:value.id, channel:value.channel, action:"prices", pids:value.pids.map(String)};
+    }
     if (!/^[1-9]\d{0,19}$/.test(value.pid || "")) return null;
     if (value.action === "inspect") return {id:value.id, channel:value.channel, action:"inspect", pid:String(value.pid)};
     if (value.action !== "add" || !quantity(value.quantity, 99)) return null;
@@ -171,6 +175,19 @@
       if (message.action === "status") {
         var current = cart(await nativePage("/ShoppingCart.aspx"));
         return {ok:true, pilotAllowed:true, signedIn:true, canAdd:!!win.navigator.locks, cartCount:current.length, store:selectedStore, build:BUILD};
+      }
+      if (message.action === "prices") {
+        var prices = [];
+        // Bound native work to three read-only product requests at a time.
+        for (var offset=0;offset<message.pids.length;offset+=3) {
+          var group=await Promise.all(message.pids.slice(offset,offset+3).map(async function(pid){
+            try {var page=await nativePage('/ProductDetail.aspx?pid='+pid);return {pid:pid,unitPriceCents:priceCents(page.querySelector('.productPriceSegment')?.textContent),unit:text(page.querySelector('.productPerSegment')?.textContent).toLowerCase()};}
+            catch (_) {return {pid:pid,unitPriceCents:null,unit:''};}
+          }));
+          prices.push.apply(prices,group);
+        }
+        await verify();
+        return {ok:true,prices:prices,store:selectedStore,expiresAt:Date.now()+QUOTE_AGE};
       }
       if (message.action === "inspect") {
         var pages = await Promise.allSettled([

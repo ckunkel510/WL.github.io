@@ -147,3 +147,9 @@ test("two deliberate adds accumulate quantity while preserving every baseline li
  const f=await fixture();await f.hello();await f.send("add",{pid:"1584",quantity:2},"d".repeat(32));await f.send("add",{pid:"1584",quantity:3},"e".repeat(32));
  assert.deepEqual(f.model.items,[{pid:"9999",quantity:3},{pid:"1584",quantity:5}]);assert.equal(f.model.postCount,2);
 });
+
+test('batch account prices are bounded, read-only and revalidated before disclosure',async()=>{
+ const f=await fixture();await f.hello();f.model.price='$2.68';const r=await f.send('prices',{pids:['6698','6703']});assert.equal(r.ok,true);assert.deepEqual(r.prices.map(x=>x.unitPriceCents),[268,268]);assert.equal(f.model.postCount,0);
+ const bad={type:'wl:storefront:request',version:1,id:'b'.repeat(32),channel,action:'prices'};for(const pids of [[],['6698','6698'],Array.from({length:13},(_,i)=>String(i+1)),['https://evil.example']])assert.equal(api.request({...bad,pids}),null);
+ f.model.onPdpRead=()=>f.model.user='another';const denied=await f.send('prices',{pids:['6698']});assert.equal(denied.ok,false);assert.equal(denied.code,'pilot_not_allowed');assert.ok(!denied.prices);
+});
