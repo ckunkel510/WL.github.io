@@ -1,0 +1,29 @@
+"use strict";
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const access=require('../lib/storefront-private'),feedback=require('../lib/storefront-feedback'),ai=require('../lib/storefront-assist'),index=require('../lib/storefront-index');
+test('private AI and feedback require the approved browser key, exact origin, fresh signature and an unused nonce',async()=>{
+ const pair=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'}),publicKey=pair.publicKey.export({format:'der',type:'spki'}).toString('base64url'),path='/api/storefront-feedback',body={action:'summary'},at=String(Date.now()),nonce=crypto.randomBytes(16).toString('base64url');
+ const signature=crypto.sign('sha256',Buffer.from('POST\n'+path+'\n'+at+'\n'+nonce+'\n'+JSON.stringify(body)),{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
+ const req={body,headers:{origin:'https://wl-upsrates.vercel.app','x-wl-device':publicKey,'x-wl-time':at,'x-wl-nonce':nonce,'x-wl-signature':signature}};
+ await assert.rejects(access.authenticate({...req,headers:{...req.headers,origin:'https://evil.example'}},path,{publicKey}),/private_access_required/);
+ await assert.rejects(access.authenticate({...req,body:{action:'other'}},path,{publicKey}),/private_access_required/);
+ assert.equal((await access.authenticate(req,path,{publicKey})).body.action,'summary');await assert.rejects(access.authenticate(req,path,{publicKey}),/request_replayed/);
+ await assert.rejects(access.authenticate(req,path,{publicKey:'different'}),/private_access_required/);
+});
+test('feedback joins arbitrary catalog searches to clicks, confirmed quantities and helpfulness without account or price fields',async()=>{
+ const searchId='1'.repeat(32);await feedback.event({consent:true,name:'search',eventId:'2'.repeat(32),searchId,query:'replacement garden hose washer',total:4,items:['123'],internalCost:9,account:'private',price:2});
+ const click={consent:true,name:'result_click',eventId:'3'.repeat(32),searchId,productId:'123'};await feedback.event(click);await feedback.event(click);
+ await feedback.event({consent:true,name:'add_confirmed',eventId:'4'.repeat(32),searchId,productId:'123',quantity:2});await feedback.event({consent:true,name:'feedback',eventId:'5'.repeat(32),searchId,helpful:true});
+ const summary=await feedback.summary();assert.equal(summary.searches,1);assert.equal(summary.withClicks,1);assert.equal(summary.withAdds,1);assert.equal(summary.recent[0].clicks,1);assert.equal(summary.recent[0].adds,2);assert.ok(!JSON.stringify(summary).includes('private'));assert.ok(!JSON.stringify(summary).includes('price'));assert.equal((await feedback.hints('replacement garden hose washer'))[0].productId,'123');
+ assert.throws(()=>feedback.clean({...click,consent:false}),/invalid_feedback/);assert.throws(()=>feedback.clean({consent:true,name:'search',eventId:'6'.repeat(32),searchId,query:'person@example.com'}),/invalid_feedback/);
+});
+test('AI interprets a catalog-wide request, returns only real IDs and never relaxes explicit formulation constraints',async()=>{
+ const records=[{productId:'6061',title:'Valspar Barn & Fence Paint Red Oil',category:'Paint > Barn & Fence Paint'},{productId:'7',title:'Exterior Latex Paint',category:'Paint'},{productId:'8',title:'Garden hose rubber washers',category:'Lawn > Watering',description:'Replacement hose gaskets prevent leaking at faucet connections'}],ready=index.materialize(index.compile(records),{id:'test-ai',count:3});let calls=0;
+ const fetcher=async(url,options)=>{calls++;assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');assert.ok(!options.body.includes('unitPrice'));return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({queries:['exterior paint'],question:''})}}]})};};
+ const result=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.deepEqual(result.results.map(p=>p.productId),['6061']);assert.ok(result.results.every(p=>!p.price));assert.equal(calls,1);
+ const cached=await ai.assist(ready,'exterior oil based paint','test-only-token','model/test',fetcher);assert.equal(cached.cached,true);assert.equal(calls,1);
+ assert.throws(()=>ai.parse({queries:['x'],question:'x'.repeat(181)}),/invalid_ai_response/);assert.equal(ai.constrained({title:'2 X 4 - 08 Cedar'},'2x4x12 cedar'),false);
+});
+test('browser private keys can remain non-extractable while public setup keys are exportable',async()=>{
+ const keys=await crypto.webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);assert.equal(keys.privateKey.extractable,false);assert.ok((await crypto.webcrypto.subtle.exportKey('spki',keys.publicKey)).byteLength>0);
+});

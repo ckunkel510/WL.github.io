@@ -15,7 +15,8 @@ $w.onReady(function () {
     let nativeUrl;try{nativeUrl=new URL(String(item.webTrackUrl||item.webtrackUrl||''));}catch(_){return;}
     if(nativeUrl.origin!=='https://webtrack.woodsonlumber.com'||nativeUrl.pathname.toLowerCase()!=='/productdetail.aspx'||nativeUrl.searchParams.get('pid')!==pid)return;
     activePid=pid;
-    frame.src='https://wl-upsrates.vercel.app/api/storefront-product?surface=product&product='+encodeURIComponent(pid);
+    const search=String(wixLocation.query.wlSearchId||'');
+    frame.src='https://wl-upsrates.vercel.app/api/storefront-product?surface=product&product='+encodeURIComponent(pid)+(/^[a-f0-9]{32}$/.test(search)?'&search='+search:'');
     publicControls.forEach((id)=>$w(id).collapse());
     frame.expand();
   }

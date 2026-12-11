@@ -5,8 +5,9 @@ function fixture(options={}){
  const els=new Map(),events={},messages=[],timers=[],stock={};let now=Date.now(),opens=0;
  function el(tag){return {tag,children:[],dataset:{},value:"",textContent:"",disabled:false,hidden:false,attrs:{},classList:{add(){},remove(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v;},append(...a){this.children.push(...a);},replaceChildren(...a){this.children=a;},focus(){},addEventListener(name,fn){this[name]=fn;}};}
  const products=[{productId:"1584",title:"Test door knob",price:"$33.69"},{productId:"6703",title:"2 X 4 - 08 Cedar",price:"$14.95"}];
- const parentMessages=[];
- const popup={closed:false,postMessage:m=>messages.push(m)},window={addEventListener:(n,f)=>events[n]=f,open:()=>{opens++;popup.closed=false;return popup;}};window.parent=options.product?{postMessage:(value,origin)=>parentMessages.push({value,origin})}:window;
+ const parentMessages=[],privateCalls=[];
+ const popup={closed:false,postMessage:m=>messages.push(m)},window={addEventListener:(n,f)=>{const previous=events[n];events[n]=previous?function(e){previous(e);f(e);}:f;},open:()=>{opens++;popup.closed=false;return popup;}};window.parent=options.product||options.embed?{postMessage:(value,origin)=>parentMessages.push({value,origin})}:window;
+ if(options.device)window.WLPrivateDevice={request:async(path,payload)=>{privateCalls.push({path,payload});return {ok:true,aiConfigured:true};},publicKey:async()=>"public-key"};
  const doc={referrer:'https://www.woodsonlumber.com/products/test',documentElement:{clientWidth:980,classList:{add(){}}},getElementById:id=>{if(!els.has(id))els.set(id,el('div'));return els.get(id);},createElement:el,querySelectorAll:()=>[]};
  const context={window,document:doc,innerWidth:980,crypto:webcrypto,Uint8Array,Intl,URL,URLSearchParams,location:{search:options.product?'?surface=product&product=1584&token=abcdefghijklmnop':''},AbortController,Date:class extends Date{static now(){return now;}},performance:{now:()=>1},setInterval:f=>(timers.push(f),1),clearInterval(){},setTimeout:f=>(timers.push(f),timers.length),clearTimeout(){},fetch:async()=>({ok:true,json:async()=>({success:true,results:products,total:2,timing:{}})})};
  doc.getElementById('query');
@@ -16,7 +17,7 @@ function fixture(options={}){
  async function connect(){await ready();els.get('connect').onclick();timers.at(-1)();const hello=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:hello.channel,action:'ready',build:'20261211-pilot-3'}});reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:options.authorized!==false,signedIn:true});await ready();if(messages.at(-1)?.action==='prices'&&options.autoPrices!==false)reply({prices:products.map(p=>({pid:p.productId,unitPriceCents:268,unit:'ea'})),store:'Caldwell',expiresAt:now+120000});}
  const cards=()=>els.get('results').children,control=i=>cards()[i].children.find(x=>x.tag==='div'&&x.className==='card-controls'),button=i=>control(i).children[1];
  function quote(pid='1584',stock=[{store:'Caldwell',available:10}]){const req=messages.at(-1);reply({product:{pid,quoteId:req.id,unitPriceCents:2757,unit:'ea',canAdd:true,store:'Caldwell',stock:stock,expiresAt:now+120000}});}
- return {els,events,messages,parentMessages,popup,ready,connect,cards,control,button,reply,quote,opens:()=>opens,expire:()=>now+=121000};
+ return {els,events,messages,parentMessages,privateCalls,parent:window.parent,popup,ready,connect,cards,control,button,reply,quote,opens:()=>opens,expire:()=>now+=121000};
 }
 test('card Add checks live price, requires review, and sends the selected quantity once',async()=>{
  const f=fixture();await f.connect();assert.equal(f.cards().length,2);f.control(0).children[0].value='2';
@@ -58,4 +59,13 @@ test('all result cards replace feed prices with bounded native account pricing a
 });
 test('private search does not fetch products before native pilot verification',async()=>{
  const f=fixture();await f.ready();assert.equal(f.els.get('results')?.children.length||0,0);assert.equal(f.els.get('browse').hidden,true);
+});
+
+test('consented private feedback covers any search, product selection and only confirmed cart additions',async()=>{
+ const f=fixture({embed:true,device:true});await f.connect();await f.ready();assert.equal(f.privateCalls.filter(x=>x.payload.name).length,0);
+ f.events.message({origin:'https://www.woodsonlumber.com',source:f.parent,data:{type:'woodson:pilot:consent',version:1,analytics:true}});
+ f.els.get('query').value='replacement garden hose washer';f.els.get('search').submit({preventDefault(){}});await f.ready();
+ f.reply({prices:[{pid:'1584',unitPriceCents:268,unit:'ea'},{pid:'6703',unitPriceCents:1100,unit:'ea'}],expiresAt:Date.now()+120000});f.cards()[0].children[2].onclick();f.quote();f.els.get('add').onclick();
+ await f.ready();assert.equal(f.privateCalls.filter(x=>x.payload.name==='add_confirmed').length,0);f.reply({confirmed:true,quantity:1,cartCount:4});await f.ready();await f.ready();
+ const events=f.privateCalls.filter(x=>x.payload.name).map(x=>x.payload);assert.ok(events.some(x=>x.name==='search'&&x.query==='replacement garden hose washer'));assert.ok(events.some(x=>x.name==='result_click'));assert.ok(events.some(x=>x.name==='product_view'));assert.equal(events.filter(x=>x.name==='add_confirmed').length,1);assert.ok(!JSON.stringify(events).includes('unitPrice'));assert.ok(f.parentMessages.some(x=>x.value.event_name==='pilot_add_confirmed'));
 });

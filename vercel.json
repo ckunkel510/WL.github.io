@@ -48,6 +48,9 @@
     },
     "api/search-content-refresh.js": {
       "maxDuration": 60
+    },
+    "api/storefront-assist.js": {
+      "maxDuration": 30
     }
   }
 }
