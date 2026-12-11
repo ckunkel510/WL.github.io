@@ -28,3 +28,13 @@ test("prepared catalog preserves ranking while catalog replacement invalidates c
  let live=products;const cached=createHandler(async()=>({fresh:true,products:live}));const before=response();await cached({method:"POST",body:{query:"1007"}},before);
  live=products.map(p=>p.productId==="1007"?{...p,price:9}:p);const after=response();await cached({method:"POST",body:{query:"1007"}},after);assert.equal(before.body.results[0].price,"$5.00");assert.equal(after.body.results[0].price,"$9.00");
 });
+test("nominal lumber searches include real families, exclude accessories, and respect material and length",async()=>{
+ const real=[['6698','2 X 4 - 08 #2 Yellow Pine (Stud GR)','Yellow Pine'],['6708','2 X 4 - 10 #2 Yellow Pine','Yellow Pine'],['6703','2 X 4 - 08 Cedar','Cedar'],['6713','2 X 4 - 10 Cedar','Cedar'],['6716','2 X 4 - 116-5/8" Spf/DF/HF Stud','Studs > SPF/Doug Fir Studs'],['6728','2 X 4 - 140-5/8" Stud','Studs > SPF/Doug Fir Studs'],['6729','2 X 4 - 12 #2 Treated','Treated'],['6700','2 X 4 - 08 #2 Treated','Treated'],['6500','2" x 4" x 8\' Spruce','Spruce'],['6501','2 X 6 - 08 Cedar','Cedar']].map(([productId,title,category])=>({productId,title,category:'Lumber > '+category,price:5,availability:'in_stock'}));
+ real.push({productId:'1234',title:'Simpson 2x4 joist hanger',category:'Hardware',price:5});
+ const h=createHandler(async()=>({fresh:true,products:real}));
+ async function search(query){const r=response();await h({method:'POST',body:{query}},r);return r.body.results;}
+ const broad=await search('2x4');assert.equal(broad.length,9);assert.ok(broad.slice(0,6).some(p=>/Cedar/.test(p.title)));assert.ok(broad.slice(0,6).some(p=>/Yellow Pine/.test(p.title)));assert.ok(broad.slice(0,6).some(p=>/Treated/.test(p.title)));assert.ok(!broad.some(p=>p.productId==='1234'||p.productId==='6501'));
+ for(const query of ['2x4 cedar','two by four cedar','2" x 4" cedar'])assert.deepEqual((await search(query)).map(p=>p.productId),['6703','6713']);
+ assert.deepEqual((await search('2x4x8 cedar')).map(p=>p.productId),['6703']);assert.ok((await search('2x4 treated')).every(p=>/Treated/.test(p.title)));assert.ok((await search('2x4 spruce')).every(p=>/Spruce|Spf|Stud/.test(p.title)));
+ assert.deepEqual(await search('2x4x16 cedar'),[]);assert.equal((await search('2x4 joist hanger'))[0].productId,'1234');
+});

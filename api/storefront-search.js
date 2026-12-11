@@ -2,6 +2,7 @@
 const {performance} = require("node:perf_hooks");
 const {getAiCatalogProducts} = require("./ai-product-catalog");
 const {searchCatalog, prepareCatalog, normalizeText, publicProduct, SENSITIVE_REQUEST} = require("./ai-product-search")._test;
+const {prepareLumber,searchLumber}=require("../lib/storefront-lumber");
 
 // A separate shopping response keeps the existing chat/search contract at three
 // recommendations. This endpoint returns only a bounded page of public fields.
@@ -19,7 +20,7 @@ function input(body) {
   return {query,page,pageSize};
 }
 function createHandler(readCatalog = getAiCatalogProducts) {
-  let indexedProducts=null, index=null;
+  let indexedProducts=null, index=null, lumber=null;
   const rankedQueries=new Map();
   return async function(req,res) {
     res.setHeader("Content-Type","application/json; charset=utf-8");
@@ -34,10 +35,10 @@ function createHandler(readCatalog = getAiCatalogProducts) {
       if(SENSITIVE_REQUEST.test(request.query))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
       const catalog=await readCatalog(),catalogDone=performance.now();
       if(!catalog.fresh || !catalog.products.length)return send(503,{success:false,error:"Catalog is being refreshed. Please try again shortly."});
-      if(indexedProducts!==catalog.products){indexedProducts=catalog.products;index=prepareCatalog(catalog.products);rankedQueries.clear();}
+      if(indexedProducts!==catalog.products){indexedProducts=catalog.products;index=prepareCatalog(catalog.products);lumber=prepareLumber(catalog.products);rankedQueries.clear();}
       const key=normalizeText(request.query);
       let chosen=rankedQueries.get(key);
-      if(!chosen){chosen=select(searchCatalog(catalog.products,request.query,40,index));rankedQueries.set(key,chosen);if(rankedQueries.size>32)rankedQueries.delete(rankedQueries.keys().next().value);}
+      if(!chosen){chosen=searchLumber(lumber,request.query);if(chosen===null)chosen=select(searchCatalog(catalog.products,request.query,40,index));rankedQueries.set(key,chosen);if(rankedQueries.size>32)rankedQueries.delete(rankedQueries.keys().next().value);}
       const offset=(request.page-1)*request.pageSize,results=chosen.slice(offset,offset+request.pageSize).map((entry,i)=>publicProduct(entry.product,offset+i+1));
       const done=performance.now(),timing={catalogMs:Math.round(catalogDone-started),searchMs:Math.round(done-catalogDone),totalMs:Math.round(done-started)};
       res.setHeader("Server-Timing",`catalog;dur=${timing.catalogMs}, search;dur=${timing.searchMs}`);

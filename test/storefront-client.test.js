@@ -1,0 +1,34 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),vm=require("node:vm"),{webcrypto}=require("node:crypto");
+const client=require("../lib/storefront-lab-client");
+function fixture(){
+ const els=new Map(),events={},messages=[],timers=[],stock={};let now=Date.now();
+ function el(tag){return {tag,children:[],dataset:{},value:"",textContent:"",disabled:false,hidden:false,attrs:{},classList:{add(){},remove(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v;},append(...a){this.children.push(...a);},replaceChildren(...a){this.children=a;},focus(){},addEventListener(name,fn){this[name]=fn;}};}
+ const products=[{productId:"1584",title:"Test door knob",price:"$33.69"},{productId:"6703",title:"2 X 4 - 08 Cedar",price:"$14.95"}];
+ const popup={closed:false,postMessage:m=>messages.push(m)},window={addEventListener:(n,f)=>events[n]=f,open:()=>popup};window.parent=window;
+ const doc={documentElement:{clientWidth:980,classList:{add(){}}},getElementById:id=>{if(!els.has(id))els.set(id,el('div'));return els.get(id);},createElement:el,querySelectorAll:()=>[]};
+ const context={window,document:doc,innerWidth:980,crypto:webcrypto,Uint8Array,Intl,URLSearchParams,location:{search:""},AbortController,Date:class extends Date{static now(){return now;}},performance:{now:()=>1},setInterval:f=>(timers.push(f),1),clearInterval(){},setTimeout:f=>(timers.push(f),timers.length),clearTimeout(){},fetch:async()=>({ok:true,json:async()=>({success:true,results:products,total:2,timing:{}})})};
+ doc.getElementById('query');
+ vm.runInNewContext('('+client.toString()+')()',context);
+ const ready=()=>new Promise(r=>setImmediate(r));
+ function reply(fields){const request=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:request.channel,id:request.id,action:request.action,ok:true,...fields}});}
+ async function connect(){await ready();els.get('connect').onclick();timers.at(-1)();const hello=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:hello.channel,action:'ready',build:'20261211-pilot-2'}});reply({canAdd:true,store:'Caldwell',cartCount:3});}
+ const cards=()=>els.get('results').children,control=i=>cards()[i].children.find(x=>x.tag==='div'&&x.className==='card-controls'),button=i=>control(i).children[1];
+ function quote(pid='1584'){const req=messages.at(-1);reply({product:{pid,quoteId:req.id,unitPriceCents:2757,unit:'ea',canAdd:true,store:'Caldwell',stock:[{store:'Caldwell',available:10}],expiresAt:now+120000}});}
+ return {els,events,messages,popup,ready,connect,cards,control,button,reply,quote,expire:()=>now+=121000};
+}
+test('card Add checks live price, requires review, and sends the selected quantity once',async()=>{
+ const f=fixture();await f.connect();assert.equal(f.cards().length,2);f.control(0).children[0].value='2';
+ f.button(0).onclick();assert.equal(f.messages.at(-1).action,'inspect');assert.equal(f.messages.filter(m=>m.action==='add').length,0);assert.equal(f.button(1).disabled,true);
+ f.quote();assert.match(f.button(0).textContent,/27\.57/);f.button(0).onclick();f.button(0).onclick();
+ assert.equal(f.messages.filter(m=>m.action==='add').length,1);assert.equal(f.messages.at(-1).pid,'1584');assert.equal(f.messages.at(-1).quantity,2);
+ f.reply({confirmed:true,quantity:2,cartCount:4});assert.equal(f.els.get('cart-count').textContent,'4');assert.match(f.els.get('notice').textContent,/Added 2/);
+});
+test('expired card price and mismatched product responses cannot trigger an add',async()=>{
+ const f=fixture();await f.connect();f.button(0).onclick();f.quote('6703');assert.equal(f.messages.filter(m=>m.action==='add').length,0);assert.equal(f.button(0).textContent,'Add to cart');
+ f.button(0).onclick();f.quote();f.expire();f.button(0).onclick();assert.equal(f.messages.at(-1).action,'inspect');assert.equal(f.messages.filter(m=>m.action==='add').length,0);
+});
+test('late quotes after a new search do not attach to replacement cards; auth loss clears prices',async()=>{
+ const f=fixture();await f.connect();f.button(0).onclick();f.els.get('query').value='cedar';f.els.get('search').submit({preventDefault(){}});await f.ready();f.quote();assert.equal(f.button(0).textContent,'Add to cart');
+ f.button(0).onclick();f.quote();f.button(0).onclick();f.reply({ok:false,code:'native_account_changed'});assert.equal(f.button(0).textContent,'Add to cart');assert.equal(f.cards()[0].children.find(x=>x.className==='card-price').textContent,'$33.69');
+});
