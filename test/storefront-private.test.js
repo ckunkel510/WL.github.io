@@ -47,3 +47,11 @@ test('feedback separates initial zero results from AI recovery and retains timin
  await feedback.event({consent:true,name:'ai_assist',eventId:'f'.repeat(32),searchId,total:3,latencyMs:1200,version:'intent-and-selection-2:model/test'});
  const summary=await feedback.summary(),row=summary.recent.find(r=>r.query==='protect the wall behind my door');assert.equal(row.total,0);assert.equal(row.aiResults,3);assert.equal(row.aiLatencyMs,1200);assert.equal(row.aiVersion,'intent-and-selection-2:modeltest');assert.equal(summary.aiRecoveries,1);
 });
+
+test('explicit helpful feedback can recover a real product outside fresh keyword candidates',async()=>{
+ const query='repair a leaking garden hose connection',searchId='0a'.repeat(16);
+ await feedback.event({consent:true,name:'search',eventId:'0b'.repeat(16),searchId,query,total:0});await feedback.event({consent:true,name:'result_click',eventId:'0c'.repeat(16),searchId,productId:'903'});await feedback.event({consent:true,name:'feedback',eventId:'0d'.repeat(16),searchId,helpful:true});
+ const ready=index.materialize(index.compile([{productId:'903',title:'Heavy duty sealing rings',category:'Watering',description:'Replacement rings for hose couplings'}]),{id:'remembered-product-test',count:1});
+ const fetcher=async(url,options)=>{const messages=JSON.parse(options.body).messages;let answer;if(messages[0].content.startsWith('Select the real')){const input=JSON.parse(messages[1].content);assert.ok(input.candidates.some(p=>p.id==='903'));assert.deepEqual(input.priorHelpfulIds,['903']);answer={ids:['903'],question:''};}else answer={queries:['faucet gaskets'],question:''};return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})};};
+ const result=await ai.assist(ready,query,'test-only-token','model/remembered-test',fetcher);assert.equal(result.feedbackInformed,true);assert.deepEqual(result.results.map(p=>p.productId),['903']);
+});
