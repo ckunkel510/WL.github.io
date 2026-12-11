@@ -14,6 +14,11 @@ test("pagination ends with the remaining four products and exact product IDs rem
  const last=response();await handler({method:"POST",body:{query:"deck screws",page:4}},last);assert.equal(last.body.results.length,4);assert.equal(last.body.hasMore,false);
  const exact=response();await handler({method:"POST",body:{query:"1007"}},exact);assert.equal(exact.body.total,1);assert.equal(exact.body.results[0].productId,"1007");
 });
+test("a Wix CMS product ID resolves its exact product even when another item's MPN is identical",async()=>{
+ const items=[{productId:'1584',productCode:'0356683',title:'Kwikset Juno door knob',price:33.69},{productId:'164527',productCode:'1584H',mpn:'1584',title:'Metric Hex Nut Fine',price:1.39}];
+ const h=createHandler(async()=>({fresh:true,products:items}));const result=response();await h({method:'POST',body:{productId:'1584'}},result);assert.equal(result.body.results.length,1);assert.equal(result.body.results[0].productId,'1584');
+ const bad=response();await h({method:'POST',body:{productId:'1584',query:'hex nut'}},bad);assert.equal(bad.statusCode,400);
+});
 test("invalid pages, oversized queries and contact information do not scan the catalog",async()=>{
  let reads=0;const limited=createHandler(async()=>{reads++;return {fresh:true,products};});
  for(const body of [{query:"deck screws",page:0},{query:"deck screws",page:8},{query:"deck screws",pageSize:999},{query:"x".repeat(201)},{query:"person@example.com"}]){const res=response();await limited({method:"POST",body},res);assert.equal(res.statusCode,400);}assert.equal(reads,0);

@@ -13,6 +13,7 @@ function select(ranked) {
   return ranked.filter(item => ranked[0].score - item.score <= 75);
 }
 function input(body) {
+  if(body?.productId!==undefined){const productId=String(body.productId);return /^[1-9]\d{0,19}$/.test(productId)&&!body.query?{productId,page:1,pageSize:6}:null;}
   const query = String(body?.query || "").replace(/\s+/g, " ").trim();
   const page = Number(body?.page ?? 1), pageSize = Number(body?.pageSize ?? 12);
   if (!query || query.length > 200 || !Number.isInteger(page) || page < 1 || page > 7 || ![6,12].includes(pageSize)) return null;
@@ -33,9 +34,12 @@ function createHandler(readCatalog = getAiCatalogProducts) {
     try {
       const body=typeof req.body === "string" ? JSON.parse(req.body) : req.body;
       const request=input(body);if(!request)return send(400,{success:false,error:"Use a product search and a valid page."});
-      if(SENSITIVE_REQUEST.test(request.query))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
+      if(SENSITIVE_REQUEST.test(request.query||""))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
       const catalog=await readCatalog(),catalogDone=performance.now();
       if(!catalog.fresh || !catalog.products.length)return send(503,{success:false,error:"Catalog is being refreshed. Please try again shortly."});
+      // A CMS product reference is an exact PID lookup, not a text search. An
+      // unrelated manufacturer's MPN can be identical to a native product ID.
+      if(request.productId){const product=catalog.products.find(p=>String(p.productId)===request.productId);return send(200,{success:true,results:product?[publicProduct(product,1)]:[],total:product?1:0,page:1,pageSize:6,hasMore:false});}
       if(indexedProducts!==catalog.products){indexedProducts=catalog.products;index=prepareCatalog(catalog.products);lumber=prepareLumber(catalog.products);terms=prepareTerms(catalog.products);rankedQueries.clear();}
       const key=normalizeText(request.query);
       let chosen=rankedQueries.get(key);
