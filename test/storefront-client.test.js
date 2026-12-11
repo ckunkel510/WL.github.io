@@ -7,9 +7,9 @@ function fixture(options={}){
  const products=[{productId:"1584",title:"Test door knob",price:"$33.69"},{productId:"6703",title:"2 X 4 - 08 Cedar",price:"$14.95"}];
  const parentMessages=[],privateCalls=[];
  const popup={closed:false,postMessage:m=>messages.push(m)},window={addEventListener:(n,f)=>{const previous=events[n];events[n]=previous?function(e){previous(e);f(e);}:f;},open:()=>{opens++;popup.closed=false;return popup;}};window.parent=options.product||options.embed?{postMessage:(value,origin)=>parentMessages.push({value,origin})}:window;
- if(options.device)window.WLPrivateDevice={request:async(path,payload)=>{privateCalls.push({path,payload});return {ok:true,aiConfigured:true};},publicKey:async()=>"public-key"};
+ if(options.device)window.WLPrivateDevice={request:async(path,payload)=>{privateCalls.push({path,payload});if(options.privateRequest)return options.privateRequest(path,payload);return {ok:true,aiConfigured:true};},publicKey:async()=>"public-key"};
  const doc={referrer:'https://www.woodsonlumber.com/products/test',documentElement:{clientWidth:980,classList:{add(){}}},getElementById:id=>{if(!els.has(id))els.set(id,el('div'));return els.get(id);},createElement:el,querySelectorAll:()=>[]};
- const context={window,document:doc,innerWidth:980,crypto:webcrypto,Uint8Array,Intl,URL,URLSearchParams,location:{search:options.product?'?surface=product&product=1584&token=abcdefghijklmnop':''},AbortController,Date:class extends Date{static now(){return now;}},performance:{now:()=>1},setInterval:f=>(timers.push(f),1),clearInterval(){},setTimeout:f=>(timers.push(f),timers.length),clearTimeout(){},fetch:async()=>({ok:true,json:async()=>({success:true,results:products,total:2,timing:{}})})};
+ const context={window,document:doc,innerWidth:980,crypto:webcrypto,Uint8Array,Intl,URL,URLSearchParams,location:{search:options.product?'?surface=product&product=1584&token=abcdefghijklmnop':''},AbortController,Date:class extends Date{static now(){return now;}},performance:{now:()=>1},setInterval:f=>(timers.push(f),1),clearInterval(){},setTimeout:f=>(timers.push(f),timers.length),clearTimeout(){},fetch:async(path,request)=>({ok:true,json:async()=>options.searchResponse?options.searchResponse(JSON.parse(request.body)):({success:true,results:products,total:2,timing:{}})})};
  doc.getElementById('query');
  vm.runInNewContext('('+client.toString()+')()',context);
  const ready=()=>new Promise(r=>setImmediate(r));
@@ -75,4 +75,43 @@ test('answering an AI clarification waits for pending pricing and verifies the n
  f.els.get('feedback-message').textContent='old answer';f.els.get('ai-detail').value='wall mounted';await f.els.get('ai-refine').submit({preventDefault(){}});assert.equal(f.messages.at(-1).action,'prices');assert.equal(f.els.get('feedback-message').textContent,'');
  f.reply({prices:[],expiresAt:Date.now()+120000});assert.equal(f.messages.at(-1).action,'status');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);
  f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();const requests=f.privateCalls.filter(x=>x.path==='/api/storefront-assist');assert.equal(requests.length,1);assert.equal(requests[0].payload.query,'Kwikset wall mounted');
+});
+
+function autoSearchResponse(request){
+ if(request.query==='Kwikset'||request.query==='24082YPL')return {success:true,results:[{productId:'6698',productCode:'24082YPL',title:'2 X 4 Yellow Pine'}],total:1,matchQuality:{autoAssist:false,reason:'exact_identifier'}};
+ return {success:true,results:request.query==='weak search'?[{productId:'9',title:'Possible legacy match'}]:[],total:request.query==='weak search'?1:0,matchQuality:{autoAssist:true,reason:request.query==='weak search'?'weak_matches':'empty_results'}};
+}
+const aiData={ok:true,qualityChecked:true,results:[{productId:'903',title:'Hose washer'}],total:1,question:''};
+test('an empty or weak search automatically verifies ckunkel2 and uses AI once, without pricing weak cards first',async()=>{
+ for(const query of ['empty search','weak search']){
+  const f=fixture({device:true,searchResponse:autoSearchResponse,privateRequest:async(path)=>path==='/api/storefront-assist'?aiData:{ok:true,aiConfigured:true}});await f.connect();
+  f.els.get('query').value=query;f.els.get('search').submit({preventDefault(){}});await f.ready();assert.equal(f.messages.at(-1).action,'status');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);
+  f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();await f.ready();assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,1);assert.equal(f.cards()[0].children[2].textContent,'Hose washer');assert.equal(f.messages.at(-1).action,'prices');assert.match(f.els.get('ai-service-status').textContent,new RegExp('automatic: '+(query==='weak search'?'weak_matches':'empty_results')));
+ }
+});
+test('automatic assistance does not run for strong results, pagination, another account or an unavailable AI service',async()=>{
+ const f=fixture({device:true,searchResponse:autoSearchResponse});await f.connect();f.els.get('query').value='24082YPL';f.els.get('search').submit({preventDefault(){}});await f.ready();assert.equal(f.messages.at(-1).action,'prices');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);f.reply({prices:[],expiresAt:Date.now()+120000});
+ f.els.get('next').onclick();await f.ready();assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);
+ const other=fixture({device:true,authorized:false,searchResponse:autoSearchResponse});await other.connect();other.els.get('query').value='empty search';other.els.get('search').submit({preventDefault(){}});await other.ready();assert.equal(other.privateCalls.length,0);
+ const disabled=fixture({device:true,searchResponse:autoSearchResponse,privateRequest:async()=>({ok:true,aiConfigured:false})});await disabled.connect();disabled.els.get('query').value='weak search';disabled.els.get('search').submit({preventDefault(){}});await disabled.ready();assert.equal(disabled.messages.at(-1).action,'prices');assert.equal(disabled.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);
+});
+test('automatic AI failure keeps original matches and has no retry loop',async()=>{
+ const f=fixture({device:true,searchResponse:autoSearchResponse,privateRequest:async(path)=>{if(path==='/api/storefront-assist')throw Error('service down');return {ok:true,aiConfigured:true};}});await f.connect();f.els.get('query').value='weak search';f.els.get('search').submit({preventDefault(){}});await f.ready();f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();await f.ready();assert.equal(f.cards()[0].children[2].textContent,'Possible legacy match');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,1);assert.equal(f.messages.at(-1).action,'prices');f.reply({prices:[],expiresAt:Date.now()+120000});await f.ready();assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,1);
+});
+test('a stale native preflight cannot start AI for a newer strong search',async()=>{
+ const f=fixture({device:true,searchResponse:autoSearchResponse});await f.connect();f.els.get('query').value='empty search';f.els.get('search').submit({preventDefault(){}});await f.ready();assert.equal(f.messages.at(-1).action,'status');
+ f.els.get('query').value='24082YPL';f.els.get('search').submit({preventDefault(){}});await f.ready();f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);assert.equal(f.cards()[0].children[2].textContent,'2 X 4 Yellow Pine');
+});
+test('a late AI result cannot replace a newer search and the newer automatic request is not lost',async()=>{
+ let resolveAi;const deferred=new Promise(r=>resolveAi=r);let calls=0;
+ const f=fixture({device:true,searchResponse:autoSearchResponse,privateRequest:async(path)=>path==='/api/storefront-assist'?(++calls===1?deferred:aiData):{ok:true,aiConfigured:true}});await f.connect();f.els.get('query').value='empty search';f.els.get('search').submit({preventDefault(){}});await f.ready();f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();
+ f.els.get('query').value='weak search';f.els.get('search').submit({preventDefault(){}});await f.ready();resolveAi({ok:true,results:[{productId:'777',title:'Stale result'}],total:1});await f.ready();assert.equal(f.cards()[0].children[2].textContent,'Possible legacy match');assert.equal(f.messages.at(-1).action,'status');
+ f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();assert.equal(calls,2);assert.equal(f.cards()[0].children[2].textContent,'Hose washer');
+});
+
+test('AI returning no better matches preserves the original results and offers a refinement without retrying',async()=>{
+ const f=fixture({device:true,searchResponse:autoSearchResponse,privateRequest:async(path)=>path==='/api/storefront-assist'?{ok:true,results:[],total:0,question:''}:{ok:true,aiConfigured:true}});await f.connect();f.els.get('query').value='weak search';f.els.get('search').submit({preventDefault(){}});await f.ready();f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();assert.equal(f.cards()[0].children[2].textContent,'Possible legacy match');assert.equal(f.els.get('ai-refine').hidden,false);assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,1);
+});
+test('Not yet requests another AI check only after negative feedback is delivered and the native account is rechecked',async()=>{
+ const f=fixture({embed:true,device:true,searchResponse:autoSearchResponse,privateRequest:async(path)=>path==='/api/storefront-assist'?aiData:{ok:true,aiConfigured:true}});await f.connect();f.events.message({origin:'https://www.woodsonlumber.com',source:f.parent,data:{type:'woodson:pilot:consent',version:1,analytics:true}});f.els.get('query').value='24082YPL';f.els.get('search').submit({preventDefault(){}});await f.ready();f.reply({prices:[],expiresAt:Date.now()+120000});f.els.get('feedback-no').onclick();await f.ready();await f.ready();assert.ok(f.privateCalls.some(x=>x.payload.name==='feedback'&&x.payload.helpful===false));assert.equal(f.messages.at(-1).action,'status');assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,0);f.reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:true,signedIn:true});await f.ready();await f.ready();assert.equal(f.privateCalls.filter(x=>x.path==='/api/storefront-assist').length,1);assert.ok(f.privateCalls.some(x=>x.payload.name==='ai_assist'&&x.payload.reason==='not_helpful'));
 });

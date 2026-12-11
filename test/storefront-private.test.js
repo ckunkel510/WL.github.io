@@ -44,8 +44,8 @@ test('AI checks intended use against real candidates and rejects invented produc
 
 test('feedback separates initial zero results from AI recovery and retains timing and search version',async()=>{
  const searchId='d'.repeat(32);await feedback.event({consent:true,name:'search',eventId:'e'.repeat(32),searchId,query:'protect the wall behind my door',total:0});
- await feedback.event({consent:true,name:'ai_assist',eventId:'f'.repeat(32),searchId,total:3,latencyMs:1200,version:'intent-and-selection-2:model/test'});
- const summary=await feedback.summary(),row=summary.recent.find(r=>r.query==='protect the wall behind my door');assert.equal(row.total,0);assert.equal(row.aiResults,3);assert.equal(row.aiLatencyMs,1200);assert.equal(row.aiVersion,'intent-and-selection-2:modeltest');assert.equal(summary.aiRecoveries,1);
+ await feedback.event({consent:true,name:'ai_assist',eventId:'f'.repeat(32),searchId,total:3,latencyMs:1200,reason:'empty_results',version:'intent-and-selection-2:model/test'});
+ const summary=await feedback.summary(),row=summary.recent.find(r=>r.query==='protect the wall behind my door');assert.equal(row.total,0);assert.equal(row.aiResults,3);assert.equal(row.aiLatencyMs,1200);assert.equal(row.aiTrigger,'empty_results');assert.equal(row.aiVersion,'intent-and-selection-2:modeltest');assert.equal(summary.aiRecoveries,1);
 });
 
 test('explicit helpful feedback can recover a real product outside fresh keyword candidates',async()=>{

@@ -299,7 +299,7 @@ function searchCatalog(products, query, limit = 5, prepared, eligibleProduct) {
       if (/\bright angle\b|\brotary hammer\b|\bsds\b|\bmagnetic\b|\bmixer\b/.test(fields.title)) score -= 100;
     }
     if (product.availability === "in_stock") score += 3;
-    ranked.push({ product, score, exactIdentifier, exactPhrase, exactDimension });
+    ranked.push({ product, score, exactIdentifier, exactPhrase, exactDimension, match:{coverage,titleCoverage,categoryCoverage} });
   }
 
   const eligible = queryDimension && ranked.some((entry) => entry.exactDimension)
