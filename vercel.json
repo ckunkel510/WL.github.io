@@ -45,6 +45,9 @@
     },
     "api/cart-pricing.js": {
       "maxDuration": 30
+    },
+    "api/search-content-refresh.js": {
+      "maxDuration": 60
     }
   }
 }

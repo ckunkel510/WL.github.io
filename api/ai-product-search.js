@@ -155,6 +155,7 @@ function productFields(product) {
     product.brand,
     product.category,
     product.description,
+    product.searchText,
     product.gtin,
     product.mpn
   ].join(" "));
@@ -217,7 +218,7 @@ function prepareCatalog(products) {
   return {products, fields, brands};
 }
 
-function searchCatalog(products, query, limit = 5, prepared) {
+function searchCatalog(products, query, limit = 5, prepared, eligibleProduct) {
   const normalizedQuery = normalizeText(query);
   const queryTokens = tokens(normalizedQuery);
   if (!normalizedQuery || !queryTokens.length) return [];
@@ -232,6 +233,7 @@ function searchCatalog(products, query, limit = 5, prepared) {
   const ranked = [];
 
   for (const product of products) {
+    if (eligibleProduct && !eligibleProduct(product)) continue;
     const fields = ready?.fields.get(product) || productFields(product);
     if (brandGuard.size && !brandGuard.has(fields.brand)) continue;
     const exactIdentifier = fields.identifiers.some((value) => value.replace(/\s+/g, "") === compactQuery);

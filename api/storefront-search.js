@@ -2,6 +2,8 @@
 const {performance} = require("node:perf_hooks");
 const {getAiCatalogProducts} = require("./ai-product-catalog");
 const {searchCatalog, prepareCatalog, normalizeText, publicProduct, SENSITIVE_REQUEST} = require("./ai-product-search")._test;
+const {intentFilter}=require("../lib/storefront-intent");
+const searchContent=require("../lib/search-content-catalog");
 const {prepareLumber,searchLumber}=require("../lib/storefront-lumber");
 const {relatedQuery,prepareTerms,searchRelated}=require("../lib/storefront-terms");
 
@@ -22,7 +24,7 @@ function input(body) {
   return {query,page,pageSize};
 }
 function createHandler(readCatalog = getAiCatalogProducts) {
-  let indexedProducts=null, index=null, lumber=null, terms=null;
+  let indexedProducts=null, index=null, lumber=null, terms=null, enrichedProducts=null, enrichmentId="";
   const rankedQueries=new Map();
   return async function(req,res) {
     res.setHeader("Content-Type","application/json; charset=utf-8");
@@ -35,15 +37,15 @@ function createHandler(readCatalog = getAiCatalogProducts) {
       const body=typeof req.body === "string" ? JSON.parse(req.body) : req.body;
       const request=input(body);if(!request)return send(400,{success:false,error:"Use a product search and a valid page."});
       if(SENSITIVE_REQUEST.test(request.query||""))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
-      const catalog=await readCatalog(),catalogDone=performance.now();
+      const [catalog,enrichment]=await Promise.all([readCatalog(),searchContent.active()]);const catalogDone=performance.now();
       if(!catalog.fresh || !catalog.products.length)return send(503,{success:false,error:"Catalog is being refreshed. Please try again shortly."});
       // A CMS product reference is an exact PID lookup, not a text search. An
       // unrelated manufacturer's MPN can be identical to a native product ID.
-      if(request.productId){const product=catalog.products.find(p=>String(p.productId)===request.productId);return send(200,{success:true,results:product?[publicProduct(product,1)]:[],total:product?1:0,page:1,pageSize:6,hasMore:false});}
-      if(indexedProducts!==catalog.products){indexedProducts=catalog.products;index=prepareCatalog(catalog.products);lumber=prepareLumber(catalog.products);terms=prepareTerms(catalog.products);rankedQueries.clear();}
+      if(request.productId){let product=catalog.products.find(p=>String(p.productId)===request.productId);if(product){const content=await searchContent.read([request.productId],enrichment);product=searchContent.merge(product,content.get(request.productId));}return send(200,{success:true,results:product?[publicProduct(product,1)]:[],total:product?1:0,page:1,pageSize:6,hasMore:false});}
+      if(indexedProducts!==catalog.products||enrichmentId!==(enrichment?.id||"")){indexedProducts=catalog.products;enrichmentId=enrichment?.id||"";const content=await searchContent.read(catalog.products.map(p=>String(p.productId)),enrichment);enrichedProducts=catalog.products.map(p=>searchContent.merge(p,content.get(String(p.productId))));index=prepareCatalog(enrichedProducts);lumber=prepareLumber(enrichedProducts);terms=prepareTerms(enrichedProducts);rankedQueries.clear();}
       const key=normalizeText(request.query);
       let chosen=rankedQueries.get(key);
-      if(!chosen){chosen=searchRelated(terms,request.query);if(chosen===null)chosen=searchLumber(lumber,request.query);if(chosen===null)chosen=select(searchCatalog(catalog.products,relatedQuery(request.query),40,index));rankedQueries.set(key,chosen);if(rankedQueries.size>32)rankedQueries.delete(rankedQueries.keys().next().value);}
+      if(!chosen){chosen=searchRelated(terms,request.query);if(chosen===null)chosen=searchLumber(lumber,request.query);if(chosen===null)chosen=select(searchCatalog(enrichedProducts,relatedQuery(request.query),40,index,intentFilter(request.query)));rankedQueries.set(key,chosen);if(rankedQueries.size>32)rankedQueries.delete(rankedQueries.keys().next().value);}
       const offset=(request.page-1)*request.pageSize,results=chosen.slice(offset,offset+request.pageSize).map((entry,i)=>publicProduct(entry.product,offset+i+1));
       const done=performance.now(),timing={catalogMs:Math.round(catalogDone-started),searchMs:Math.round(done-catalogDone),totalMs:Math.round(done-started)};
       res.setHeader("Server-Timing",`catalog;dur=${timing.catalogMs}, search;dur=${timing.searchMs}`);
