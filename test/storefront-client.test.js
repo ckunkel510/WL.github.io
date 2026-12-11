@@ -15,7 +15,7 @@ function fixture(options={}){
  function reply(fields){const request=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:request.channel,id:request.id,ok:true,...fields}});}
  async function connect(){await ready();els.get('connect').onclick();timers.at(-1)();const hello=messages.at(-1);events.message({origin:'https://webtrack.woodsonlumber.com',source:popup,data:{type:'wl:storefront:response',version:1,channel:hello.channel,action:'ready',build:'20261211-pilot-2'}});reply({canAdd:true,store:'Caldwell',cartCount:3,pilotAllowed:options.authorized!==false,signedIn:true});}
  const cards=()=>els.get('results').children,control=i=>cards()[i].children.find(x=>x.tag==='div'&&x.className==='card-controls'),button=i=>control(i).children[1];
- function quote(pid='1584'){const req=messages.at(-1);reply({product:{pid,quoteId:req.id,unitPriceCents:2757,unit:'ea',canAdd:true,store:'Caldwell',stock:[{store:'Caldwell',available:10}],expiresAt:now+120000}});}
+ function quote(pid='1584',stock=[{store:'Caldwell',available:10}]){const req=messages.at(-1);reply({product:{pid,quoteId:req.id,unitPriceCents:2757,unit:'ea',canAdd:true,store:'Caldwell',stock:stock,expiresAt:now+120000}});}
  return {els,events,messages,parentMessages,popup,ready,connect,cards,control,button,reply,quote,expire:()=>now+=121000};
 }
 test('card Add checks live price, requires review, and sends the selected quantity once',async()=>{
@@ -40,4 +40,9 @@ test('actual product-page panel stays hidden until native test-account verificat
 });
 test('a non-pilot status cannot reveal live product-page controls',async()=>{
  const f=fixture({product:true,authorized:false});await f.connect();assert.equal(f.els.get('product').hidden,true);assert.equal(f.els.get('add').disabled,true);
+});
+
+test('pickup respects the selected store while delivery shows companywide inventory without promising shipping',async()=>{
+ const f=fixture({product:true});await f.connect();f.quote('1584',[{store:'Caldwell',available:0},{store:'Bryan',available:4}]);assert.equal(f.els.get('add').disabled,true);assert.match(f.els.get('fulfillment-status').textContent,/Not available/);assert.match(f.els.get('company-stock').textContent,/4 across/);
+ f.els.get('delivery-choice').onclick();assert.equal(f.els.get('add').disabled,false);assert.match(f.els.get('fulfillment-status').textContent,/checkout/);f.els.get('quantity').value='5';f.els.get('quantity').input();assert.equal(f.els.get('add').disabled,true);
 });
