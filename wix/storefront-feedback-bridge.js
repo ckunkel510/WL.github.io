@@ -18,7 +18,7 @@ function connectWoodsonPrivateFeedback(enabled) {
       if(typeof value==='string'){if(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|https?:\/\//i.test(value))continue;params[key]=value.slice(0,100);}
       else if(typeof value==='number'&&Number.isFinite(value)||typeof value==='boolean')params[key]=value;
     }
-    wixWindowFrontend.trackEvent(message.event_name,{eventCategory:'woodson_private_shopping',eventAction:message.event_name,eventLabel:params.item_id||params.search_term||'private_test',eventValue:1,module_version:'20261211-private-4',...params});
+    wixWindowFrontend.trackEvent('CustomEvent',{event:message.event_name,eventCategory:'woodson_private_shopping',eventAction:message.event_name,eventLabel:params.item_id||params.search_term||'private_test',eventValue:1,module_version:'20261211-private-4',...params});
   });
   consentPolicy.onConsentPolicyChanged(sendConsent);
   sendConsent();
