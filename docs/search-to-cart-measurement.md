@@ -1,6 +1,6 @@
 # Search to product to cart measurement — December 11, 2026
 
-Analytics 1.9.1 carries a sanitized search term and the numeric product ID on existing `select_item`, `view_item`, and `add_to_cart` events. There is one existing GA4 transport; no extra Google tag or forwarding tag is installed.
+Analytics 1.9.2 carries a sanitized search term and the numeric product ID on existing `select_item`, `view_item`, and `add_to_cart` events. There is one existing GA4 transport; no extra Google tag or forwarding tag is installed.
 
 ## Attribution
 
@@ -17,7 +17,7 @@ Analytics 1.9.1 carries a sanitized search term and the numeric product ID on ex
 
 For an attributed PDP, an asynchronous same-origin GET reads inert native cart HTML to capture that product's starting quantity. It does not delay or intercept the customer's add. A native add stores its exact product, query, expected delta and baseline. After the next native document loads, one more GET verifies the exact resulting quantity. Only that proof emits the attributed `add_to_cart`, with `search_cart_confirmation=native_quantity`. The existing popup's static heading cannot supply proof.
 
-Unknown baseline, unavailable native cart, or mismatched quantity emits `search_cart_unconfirmed` with a bounded `error_code` rather than reporting success. This means **measurement could not confirm the add**, not necessarily that the customer's add failed. A baseline older than two minutes is not trusted; a pending add expires after two minutes. GETs time out after eight seconds on browsers with AbortController. Unexpected login responses and ambiguous cart rows fail closed. At most two extra read-only requests occur for this native PDP flow; no POST or checkout action is added by measurement.
+Unknown baseline, unavailable native cart, or mismatched quantity emits `search_cart_unconfirmed` with a bounded `error_code` rather than reporting success. This means **measurement could not confirm the add**, not necessarily that the customer's add failed. A baseline older than two minutes is not trusted; a pending add expires after two minutes. GETs time out after eight seconds on browsers with AbortController. Unexpected login responses and ambiguous native quantity inputs fail closed. At most two extra read-only requests occur for this native PDP flow; no POST or checkout action is added by measurement.
 
 Other custom add widgets retain their existing confirmation owner. Single-product confirmed events can inherit matching context; multi-product widgets are deliberately not assigned one event-level query. Direct adds from a search list without opening a PDP are outside this first product-click-to-PDP release.
 

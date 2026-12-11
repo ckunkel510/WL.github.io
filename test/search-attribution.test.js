@@ -6,10 +6,10 @@ const source = fs.readFileSync(require.resolve('../wl-site.js'), 'utf8').replace
 const KEY = 'wl_search_product_context_v1';
 function storage() { const data = new Map(); return {getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}; }
 function cart(quantity, options={}) {
-  const rows = quantity === 0 ? [] : [{querySelector(selector) {
-    return selector.includes('ProductDetail') ? {getAttribute:()=>'/ProductDetail.aspx?pid=85'} : {value:String(quantity)};
-  }}];
-  return {getElementById:()=> options.missing ? null : {querySelectorAll:()=>rows},
+  const link={getAttribute:()=>'/ProductDetail.aspx?pid=85'};
+  const input={id:'ctl00_PageBody_CartLineControl_123_qty_85',value:String(quantity)};
+  return {getElementById:()=> options.missing ? null : {querySelectorAll:selector=>
+    quantity===0?[]:selector.startsWith('a[')?[link]:[input]},
     querySelector:()=>({textContent:quantity===0?'Your cart is currently empty':''})};
 }
 function setup(options={}) {
@@ -92,18 +92,17 @@ test('a pending add keeps its original term despite a later selection for the sa
   const f=setup({reply:cart(0)});select(f,'original');f.api._test.prepareSearchCartBaseline({item_id:'85'});await tick();f.api._test.queueAddToCart({item_id:'85',quantity:1});
   select(f,'later');const next=setup({session:f.session,reply:cart(1)});next.api._test.emitQueuedAddToCart();await tick();assert.equal(hits(next,'add_to_cart')[0].search_term,'original');
 });
-test('native cart proof rejects missing and ambiguous rows rather than assuming an empty basket',()=>{
+test('native cart proof rejects missing and duplicate inputs rather than assuming an empty basket',()=>{
   const f=setup();assert.equal(f.api._test.nativeSearchCartQuantity(cart(0),'85'),0);
   assert.equal(f.api._test.nativeSearchCartQuantity(cart(1),'85'),1);
   assert.equal(f.api._test.nativeSearchCartQuantity(cart(1,{missing:true}),'85'),null);
-  const duplicate=cart(1),panel=duplicate.getElementById();const row=panel.querySelectorAll()[0];duplicate.getElementById=()=>({querySelectorAll:()=>[row,row]});
+  const duplicate=cart(1),panel=duplicate.getElementById();
+  duplicate.getElementById=()=>({querySelectorAll:selector=>selector.startsWith('a[')?panel.querySelectorAll(selector):[{value:'1'},{value:'1'}]});
   assert.equal(f.api._test.nativeSearchCartQuantity(duplicate,'85'),null);
 });
-test('the real native column header is ignored, while an incomplete product row still blocks confirmation',()=>{
-  const f=setup(), page=cart(1), row=page.getElementById().querySelectorAll()[0];
-  const header={textContent:'ProductStock Price Quantity Total',querySelector:()=>null};
-  page.getElementById=()=>({querySelectorAll:()=>[header,row]});
+test('server quantity inputs work without styled product rows; a product link alone cannot confirm an add',()=>{
+  const f=setup(), page=cart(1),panel=page.getElementById();
   assert.equal(f.api._test.nativeSearchCartQuantity(page,'85'),1);
-  page.getElementById=()=>({querySelectorAll:()=>[{textContent:'Loading product',querySelector:()=>null},row]});
+  page.getElementById=()=>({querySelectorAll:selector=>selector.startsWith('a[')?panel.querySelectorAll(selector):[]});
   assert.equal(f.api._test.nativeSearchCartQuantity(page,'85'),null);
 });

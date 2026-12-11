@@ -15,7 +15,7 @@
 
   if (window.WLAnalytics) return;
 
-  var VERSION = "1.9.1";
+  var VERSION = "1.9.2";
   var EVENT_NAME = "wl_analytics_event";
   var GA_MEASUREMENT_ID = "G-4ZLV1YB6GY";
   var META_PIXEL_ID = "188974749776655";
@@ -546,24 +546,19 @@
 
   function nativeSearchCartQuantity(page, pid) {
     var panel = page.getElementById("ctl00_PageBody_ShoppingCartDetailPanel");
-    if (!panel) return /your cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector(".mainContents"))) ? 0 : null;
-    var rows = Array.from(panel.querySelectorAll(".shopping-cart-item")), quantities = [], invalid = false;
-    rows.forEach(function (row) {
-      var link = findProductLink(row), id = productIdFromLink(link);
-      if (!id) {
-        // Native WebTrack uses the product-row class on its column heading too.
-        if (!row.querySelector("input") && /^Product\s*Stock\s+Price\s+Quantity\s+Total$/i.test(text(row))) return;
-        invalid = true; return;
-      }
-      if (id !== pid) return;
-      var input = row.querySelector("input[id*='_qty_'], input[id*='Quantity'], input[id*='Qty']");
-      var quantity = input && Number(input.value);
-      if (!Number.isFinite(quantity) || quantity <= 0) invalid = true;
-      else quantities.push(quantity);
-    });
-    if (!rows.length) return /your cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector(".mainContents"))) ? 0 : null;
-    if (invalid || quantities.length > 1) return null;
-    return quantities.length ? quantities[0] : 0;
+    var empty = /your cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector(".mainContents")));
+    if (!panel) return empty ? 0 : null;
+    // Read server-rendered inputs, not rows assembled by cart styling scripts.
+    var inputs = Array.from(panel.querySelectorAll("input[id$='_qty_" + pid + "']"));
+    if (!inputs.length) {
+      var nativeInputs = Array.from(panel.querySelectorAll("input[id*='_qty_']")).filter(function (input) {
+        return /_qty_\d+$/.test(input.id || "") && Number(input.value) > 0;
+      });
+      return nativeInputs.length || empty ? 0 : null;
+    }
+    if (inputs.length !== 1) return null;
+    var quantity = Number(inputs[0].value);
+    return Number.isFinite(quantity) && quantity > 0 ? quantity : null;
   }
 
   function fetchSearchCartQuantity(pid) {
