@@ -24,7 +24,7 @@ function input(body) {
   if (/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(query)) return null;
   return {query,page,pageSize};
 }
-function createHandler(readCatalog = getAiCatalogProducts,readIndex = readCatalog===getAiCatalogProducts?compiled.active:async()=>null) {
+function createHandler(readCatalog = getAiCatalogProducts,readIndex = readCatalog===getAiCatalogProducts?compiled.forRequest:async()=>null) {
   let basicProducts=null, basic=null, indexed=null, building=null;
   function basicIndex(products) {
     if(basicProducts!==products){basicProducts=products;basic={lumber:prepareLumber(products),terms:prepareTerms(products)};}
@@ -54,11 +54,13 @@ function createHandler(readCatalog = getAiCatalogProducts,readIndex = readCatalo
       const body=typeof req.body === "string" ? JSON.parse(req.body) : req.body;
       const request=input(body);if(!request)return send(400,{success:false,error:"Use a product search and a valid page."});
       if(SENSITIVE_REQUEST.test(request.query||""))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
-      const prepared=await readIndex();
+      const prepared=await readIndex(request);
       if(prepared){
         const catalogDone=performance.now();
-        if(request.productId){const p=prepared.byId.get(request.productId);return send(200,{success:true,results:p?[compiled.present(p,1)]:[],total:p?1:0,page:1,pageSize:6,hasMore:false,indexVersion:prepared.meta.id});}
+        if(prepared.cached!==undefined){const offset=(request.page-1)*request.pageSize,results=prepared.cached.slice(offset,offset+request.pageSize);const timing={catalogMs:Math.round(catalogDone-started),searchMs:0,totalMs:Math.round(performance.now()-started)};return send(200,{success:true,results,total:prepared.cached.length,capped:prepared.cached.length===40,page:request.page,pageSize:request.pageSize,hasMore:offset+results.length<prepared.cached.length,indexVersion:prepared.meta.id,engine:'compiled-1',cached:true,timing});}
+        if(request.productId){const p=prepared.byId.get(request.productId);await compiled.remember(prepared,request,p?[compiled.present(p,1)]:[]);return send(200,{success:true,results:p?[compiled.present(p,1)]:[],total:p?1:0,page:1,pageSize:6,hasMore:false,indexVersion:prepared.meta.id});}
         const chosen=compiled.ranked(prepared,request.query),offset=(request.page-1)*request.pageSize,results=chosen.slice(offset,offset+request.pageSize).map((e,i)=>compiled.present(e.product,offset+i+1));
+        await compiled.remember(prepared,request,chosen.map((e,i)=>compiled.present(e.product,i+1)));
         const timing={catalogMs:Math.round(catalogDone-started),searchMs:Math.round(performance.now()-catalogDone),totalMs:Math.round(performance.now()-started)};
         res.setHeader('Server-Timing',`catalog;dur=${timing.catalogMs}, search;dur=${timing.searchMs}`);
         return send(200,{success:true,results,total:chosen.length,capped:chosen.length===40,page:request.page,pageSize:request.pageSize,hasMore:offset+results.length<chosen.length,catalogUpdatedAt:prepared.meta.catalogUpdatedAt,indexVersion:prepared.meta.id,engine:'compiled-1',timing});

@@ -17,3 +17,8 @@ test('prepared index storage is atomic and the shopping route skips full-catalog
 test('only validated Wix catalog URLs can become private product destinations',()=>{
  assert.equal(index.wixUrl('https://evil.example/products/item'),'');assert.equal(index.wixUrl('https://www.woodsonlumber.com/products/item?secret=1'),'');assert.equal(index.wixUrl('https://www.woodsonlumber.com/products/item'),'https://www.woodsonlumber.com/products/item');
 });
+
+test('public result caching survives worker startup and is invalidated by the compiled catalog version',async()=>{
+ await index.publish(products,[],new Date().toISOString(),'');const ready=await index.active();const request={query:'24082ypl'};await index.remember(ready,request,[index.present(ready.byId.get('6698'),1)]);const hit=await index.forRequest(request);assert.equal(hit.cached[0].productId,'6698');assert.equal(hit.cached[0].price,'');
+ await index.publish([...products,{productId:'99',title:'New catalog item'}],[],new Date().toISOString(),'');const refreshed=await index.forRequest(request);assert.equal(refreshed.cached,undefined);assert.notEqual(refreshed.meta.id,ready.meta.id);
+});
