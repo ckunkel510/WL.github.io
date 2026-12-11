@@ -18,7 +18,7 @@
   if (new URLSearchParams(window.location.search || "").get("wlStorefrontPilot") === "1" &&
       /^\/(?:Default|Products|ProductDetail|ShoppingCart)\.aspx$/i.test(window.location.pathname || "")) {
     var storefrontPilot = document.createElement("script");
-    storefrontPilot.src = "https://ckunkel510.github.io/WL.github.io/StorefrontBridge.js?v=20261211-pilot-1";
+    storefrontPilot.src = "https://ckunkel510.github.io/WL.github.io/StorefrontBridge.js?v=20261211-pilot-2";
     storefrontPilot.defer = true; document.head.appendChild(storefrontPilot);
   }
   var ACCESSIBILITY_URL = "https://ckunkel510.github.io/WL.github.io/Accessibility.js?v=20261112-2";

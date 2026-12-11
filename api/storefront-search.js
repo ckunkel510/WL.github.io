@@ -1,0 +1,43 @@
+"use strict";
+const {performance} = require("node:perf_hooks");
+const {getAiCatalogProducts} = require("./ai-product-catalog");
+const {searchCatalog, publicProduct, SENSITIVE_REQUEST} = require("./ai-product-search")._test;
+
+// A separate shopping response keeps the existing chat/search contract at three
+// recommendations. This endpoint returns only a bounded page of public fields.
+function select(ranked) {
+  if (!ranked.length) return [];
+  if (ranked[0].exactIdentifier) return [ranked[0]];
+  return ranked.filter(item => ranked[0].score - item.score <= 75);
+}
+function input(body) {
+  const query = String(body?.query || "").replace(/\s+/g, " ").trim();
+  const page = Number(body?.page ?? 1), pageSize = Number(body?.pageSize ?? 12);
+  if (!query || query.length > 200 || !Number.isInteger(page) || page < 1 || page > 7 || ![6,12].includes(pageSize)) return null;
+  if (/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(query)) return null;
+  return {query,page,pageSize};
+}
+function createHandler(readCatalog = getAiCatalogProducts) {
+  return async function(req,res) {
+    res.setHeader("Content-Type","application/json; charset=utf-8");
+    res.setHeader("Cache-Control","private, no-store");
+    res.setHeader("X-Robots-Tag","noindex, nofollow");
+    function send(status,payload) { res.statusCode=status;return res.end(JSON.stringify(payload)); }
+    if (req.method !== "POST") {res.setHeader("Allow","POST");return send(405,{success:false});}
+    const started=performance.now();
+    try {
+      const body=typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+      const request=input(body);if(!request)return send(400,{success:false,error:"Use a product search and a valid page."});
+      if(SENSITIVE_REQUEST.test(request.query))return send(200,{success:true,results:[],total:0,hasMore:false,page:request.page,pageSize:request.pageSize});
+      const catalog=await readCatalog(),catalogDone=performance.now();
+      if(!catalog.fresh || !catalog.products.length)return send(503,{success:false,error:"Catalog is being refreshed. Please try again shortly."});
+      const chosen=select(searchCatalog(catalog.products,request.query,40));
+      const offset=(request.page-1)*request.pageSize,results=chosen.slice(offset,offset+request.pageSize).map((entry,i)=>publicProduct(entry.product,offset+i+1));
+      const done=performance.now(),timing={catalogMs:Math.round(catalogDone-started),searchMs:Math.round(done-catalogDone),totalMs:Math.round(done-started)};
+      res.setHeader("Server-Timing",`catalog;dur=${timing.catalogMs}, search;dur=${timing.searchMs}`);
+      return send(200,{success:true,results,total:chosen.length,capped:chosen.length===40,page:request.page,pageSize:request.pageSize,hasMore:offset+results.length<chosen.length,catalogUpdatedAt:catalog.active?.createdAt || "",timing});
+    } catch(_) {return send(503,{success:false,error:"Search is temporarily unavailable."});}
+  };
+}
+module.exports=createHandler();
+module.exports._test={createHandler,input,select};

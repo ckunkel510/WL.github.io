@@ -5,11 +5,13 @@
   else api.mount(root);
 })(typeof window === "object" ? window : null, function () {
   "use strict";
-  var BUILD = "20261211-pilot-1";
+  var BUILD = "20261211-pilot-2";
   var WT = "https://webtrack.woodsonlumber.com";
   var LAB = "https://wl-upsrates.vercel.app";
   var PENDING = "wl_storefront_pilot_pending_v1";
   var RECEIPTS = "wl_storefront_pilot_receipts_v1";
+  var STORES = ["Brenham", "Bryan", "Caldwell", "Lexington", "Groesbeck", "Mexia", "Buffalo"];
+  var QUOTE_AGE = 120000;
   function text(value) { return String(value == null ? "" : value).replace(/\s+/g, " ").trim(); }
   function login(page) {
     if (!page.querySelector('a[href*="SignOut=1"],a[href*="signout=1"]')) return "";
@@ -22,10 +24,29 @@
   function quantity(value, maximum) { var n = Number(value); return Number.isInteger(n) && n >= 1 && n <= maximum ? n : null; }
   function request(value) {
     if (!value || value.type !== "wl:storefront:request" || value.version !== 1 || !/^[a-f0-9]{32}$/.test(value.id || "") || !/^[a-f0-9]{32}$/.test(value.channel || "")) return null;
-    if (Object.keys(value).some(function (key) { return !["type", "version", "id", "channel", "action", "pid", "quantity"].includes(key); })) return null;
+    if (Object.keys(value).some(function (key) { return !["type", "version", "id", "channel", "action", "pid", "quantity", "quoteId"].includes(key); })) return null;
     if (value.action === "status") return {id:value.id, channel:value.channel, action:"status"};
-    if (value.action !== "add" || !/^[1-9]\d{0,19}$/.test(value.pid || "") || !quantity(value.quantity, 99)) return null;
-    return {id:value.id, channel:value.channel, action:"add", pid:String(value.pid), quantity:Number(value.quantity)};
+    if (!/^[1-9]\d{0,19}$/.test(value.pid || "")) return null;
+    if (value.action === "inspect") return {id:value.id, channel:value.channel, action:"inspect", pid:String(value.pid)};
+    if (value.action !== "add" || !quantity(value.quantity, 99)) return null;
+    return {id:value.id, channel:value.channel, action:"add", pid:String(value.pid), quantity:Number(value.quantity), quoteId:String(value.quoteId || "")};
+  }
+  function storeName(value) { return STORES.find(function (name) { return new RegExp("^" + name + "(?:\\s*(?:-|,)|$)", "i").test(text(value)); }) || ""; }
+  function priceCents(value) {
+    var match = text(value).match(/^\$((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})$/);
+    var amount = match ? Math.round(Number(match[1].replace(/,/g, "")) * 100) : null;
+    return Number.isSafeInteger(amount) && amount > 0 && amount < 100000000 ? amount : null;
+  }
+  function stock(page) {
+    var rows = {}, valid = true;
+    Array.from(page.querySelectorAll("tr")).forEach(function (row) {
+      var name = storeName(row.querySelector('td[data-title="Branch"]')?.textContent);
+      if (!name) return;
+      var raw = text(row.querySelector('td[data-title="Available"]')?.textContent).replace(/,/g, "");
+      if (!/^-?\d+(?:\.\d+)?$/.test(raw) || Object.prototype.hasOwnProperty.call(rows, name)) { valid = false; return; }
+      rows[name] = Math.max(0, Number(raw));
+    });
+    return valid && STORES.every(function (name) { return Number.isFinite(rows[name]); }) ? STORES.map(function (name) { return {store:name, available:rows[name]}; }) : null;
   }
   function signature(items) { return items.map(function (item) { return item.pid + ":" + item.quantity; }).sort().join("|"); }
   function expected(items, pid, amount) {
@@ -83,7 +104,7 @@
     if (doc.readyState === "loading") await new Promise(function (resolve) { doc.addEventListener("DOMContentLoaded", resolve, {once:true}); });
     async function nativePage(path, options) {
       var url = new URL(path, WT), controller = new win.AbortController(), timeout = win.setTimeout(function () { controller.abort(); }, 20000);
-      if (url.origin !== WT || !/^\/(?:AccountSettings|AccountInfo_R|ShoppingCart|ProductDetail)\.aspx$/i.test(url.pathname)) throw Error("native_destination_invalid");
+      if (url.origin !== WT || !/^\/(?:(?:AccountSettings|AccountInfo_R|ShoppingCart|ProductDetail)|Catalog\/ShowStock)\.aspx$/i.test(url.pathname)) throw Error("native_destination_invalid");
       try {
         var response = await win.fetch(url.href, Object.assign({credentials:"same-origin", cache:"no-store", signal:controller.signal}, options || {}));
         var final = new URL(response.url || url.href);
@@ -91,11 +112,12 @@
         return new win.DOMParser().parseFromString(await response.text(), "text/html");
       } finally { win.clearTimeout(timeout); }
     }
-    var branch = "", scope = "";
+    var branch = "", scope = "", selectedStore = "", quotes = new Map();
     async function verify() {
       var settings = await nativePage("/AccountSettings.aspx");
       if (login(settings) !== "ckunkel2") throw Error("pilot_not_allowed");
-      var fresh = text(settings.getElementById("ctl00_PageBody_ChangeUserDetailsControl_ddBranch")?.value);
+      var branchField = settings.getElementById("ctl00_PageBody_ChangeUserDetailsControl_ddBranch");
+      var fresh = text(branchField?.value);
       if (!fresh || branch && branch !== fresh) throw Error("native_branch_changed");
       var account = await nativePage("/AccountInfo_R.aspx"), header = account.querySelector(".panelAccountInfo .listPageHeader,.accountInfoHeader");
       if (!header || !text(header.textContent)) throw Error("native_account_unavailable");
@@ -104,6 +126,7 @@
       if (scope && scope !== freshScope) throw Error("native_account_changed");
       scope = freshScope;
       branch = fresh;
+      selectedStore = storeName(branchField?.selectedOptions?.[0]?.textContent);
     }
     try { await verify(); } catch (_) { doc.documentElement.dataset.wlStorefrontPilot = "unavailable"; return; }
     var panel = doc.createElement("section"), heading = doc.createElement("h2"), status = doc.createElement("p"), close = doc.createElement("button");
@@ -147,14 +170,32 @@
       }
       if (message.action === "status") {
         var current = cart(await nativePage("/ShoppingCart.aspx"));
-        return {ok:true, pilotAllowed:true, signedIn:true, canAdd:!!win.navigator.locks, cartCount:current.length, build:BUILD};
+        return {ok:true, pilotAllowed:true, signedIn:true, canAdd:!!win.navigator.locks, cartCount:current.length, store:selectedStore, build:BUILD};
+      }
+      if (message.action === "inspect") {
+        var pages = await Promise.allSettled([
+          nativePage("/ProductDetail.aspx?pid=" + message.pid),
+          nativePage("/Catalog/ShowStock.aspx?productid=" + message.pid, {credentials:"omit"})
+        ]);
+        if (pages[0].status !== "fulfilled") throw Error("native_product_unavailable");
+        await verify();
+        var productPage = pages[0].value, cents = priceCents(productPage.querySelector(".productPriceSegment")?.textContent);
+        var unit = text(productPage.querySelector(".productPerSegment")?.textContent).toLowerCase(), supported = true;
+        try { product(productPage, message.pid); } catch (_) { supported = false; }
+        var item = {pid:message.pid, unitPriceCents:cents, unit:unit, store:selectedStore, stock:pages[1].status === "fulfilled" ? stock(pages[1].value) : null, canAdd:supported && cents !== null && !!win.navigator.locks, quoteId:message.id, checkedAt:Date.now(), expiresAt:Date.now() + QUOTE_AGE};
+        quotes.set(message.id, {pid:message.pid, price:cents, unit:unit, at:Date.now(), scope:scope, branch:branch});
+        if (quotes.size > 30) quotes.delete(quotes.keys().next().value);
+        return {ok:true, product:item};
       }
       if (!win.navigator.locks) throw Error("browser_lock_unavailable");
       return win.navigator.locks.request("wl_buy_now_pilot_v1:lock:" + scope, {ifAvailable:true}, async function (lock) {
         if (!lock) throw Error("another_bridge_add_running");
-        await verify();
+        var quoted = quotes.get(message.quoteId);
+        if (!quoted || quoted.pid !== message.pid || quoted.scope !== scope || quoted.branch !== branch || Date.now() - quoted.at > QUOTE_AGE) throw Error("quote_expired");
         var before = cart(await nativePage("/ShoppingCart.aspx")), page = await nativePage("/ProductDetail.aspx?pid=" + message.pid), info = product(page, message.pid);
         info.pid = message.pid;
+        if (!quoted.price || priceCents(page.querySelector(".productPriceSegment")?.textContent) !== quoted.price || info.unit !== quoted.unit) throw Error("price_changed");
+        await verify();
         var post = formBody(page, info, message.quantity), wanted = expected(before, message.pid, message.quantity);
         write(PENDING, {version:1, id:message.id, pid:message.pid, quantity:message.quantity, branch:branch, scope:scope, before:signature(before), expected:signature(wanted), at:Date.now()});
         status.textContent = "Adding the selected product through WebTrack’s native form…";
@@ -178,7 +219,7 @@
       busy = true;
       try { send(peer, Object.assign({id:message.id, channel:channel}, await execute(message))); }
       catch (error) {
-        var allowed = ["pilot_not_allowed","native_branch_changed","native_account_changed","native_account_unavailable","idempotency_conflict","previous_add_unconfirmed","browser_lock_unavailable","another_bridge_add_running","unreadable_cart","unsupported_cart","product_needs_native_page","native_form_missing","native_action_missing","native_action_invalid","native_quantity_invalid"];
+        var allowed = ["pilot_not_allowed","native_branch_changed","native_account_changed","native_account_unavailable","native_product_unavailable","quote_expired","price_changed","idempotency_conflict","previous_add_unconfirmed","browser_lock_unavailable","another_bridge_add_running","unreadable_cart","unsupported_cart","product_needs_native_page","native_form_missing","native_action_missing","native_action_invalid","native_quantity_invalid"];
         var code = allowed.includes(error.message) ? error.message : "native_result_unconfirmed";
         status.textContent = "The bridge could not confirm this action. Check the native cart before trying again.";
         send(peer, {id:message.id, channel:channel, ok:false, code:code});
@@ -189,5 +230,5 @@
     win.WLStorefrontBridge = {build:BUILD, close:close.onclick}; doc.documentElement.dataset.wlStorefrontPilot = "ready";
     if (peer) send(peer, {action:"ready", channel:channel, pilotAllowed:true, build:BUILD});
   }
-  return {mount:mount, login:login, request:request, cart:cart, product:product, formBody:formBody, signature:signature, expected:expected};
+  return {mount:mount, login:login, request:request, cart:cart, product:product, formBody:formBody, signature:signature, expected:expected, stock:stock, priceCents:priceCents};
 });

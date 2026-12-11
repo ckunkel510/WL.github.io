@@ -3,18 +3,18 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const {webcrypto}=require("node:crypto"),api=require("../StorefrontBridge");
 const WT="https://webtrack.woodsonlumber.com",LAB="https://wl-upsrates.vercel.app",channel="a".repeat(32);
 function storage(){const data=new Map();return {getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,String(value)),removeItem:key=>data.delete(key)};}
-function settings(user="ckunkel2",branch="3",signed=true){return {querySelector:()=>signed?{}:null,querySelectorAll:()=>[{textContent:"Change password for user '"+user+"'"},{textContent:"Change details for user '"+user+"'"}],getElementById:()=>({value:branch})};}
+function settings(user="ckunkel2",branch="3",signed=true){return {querySelector:()=>signed?{}:null,querySelectorAll:()=>[{textContent:"Change password for user '"+user+"'"},{textContent:"Change details for user '"+user+"'"}],getElementById:()=>({value:branch,selectedOptions:[{textContent:"Caldwell"}]})};}
 function cartPage(items){return {querySelector:selector=>selector===".mainContents"?{textContent:items.length?"":"Your cart is currently empty."}:null,querySelectorAll:selector=>selector==="input[id*='_qty_']"?items.map(item=>({id:"ctl00_PageBody_CartLineControl_123_qty_"+item.pid,value:String(item.quantity)})):[]};}
-function productPage(pid){
+function productPage(pid,price="$27.57"){
  const input={id:"ctl00_PageBody_productDetail_ctl00_qty_"+pid,name:"ctl00$PageBody$productDetail$ctl00$qty_"+pid,value:"1",tagName:"INPUT",type:"text"};
  const state={id:input.id+"_ClientState",name:input.name+"_ClientState",value:JSON.stringify({valueAsString:"1",enabled:true}),tagName:"INPUT",type:"hidden"};
  const form={getAttribute:()=>"ProductDetail.aspx?pid="+pid,elements:[{name:"__VIEWSTATE",value:"fresh-viewstate",tagName:"INPUT",type:"hidden"},{name:"__EVENTVALIDATION",value:"fresh-validation",tagName:"INPUT",type:"hidden"},input,state]};
  const add={getAttribute:name=>name==="href"?'javascript:WebForm_DoPostBackWithOptions(new WebForm_PostBackOptions("ctl00$PageBody$productDetail$ctl00$AddProductButton", "", true, "", "", false, true))':null};
- return {querySelector(selector){if(selector==="form")return form;if(selector==="[id$='_AddProductButton']")return add;if(selector.includes("input[id$='_qty_"))return input;if(selector===".productPerSegment")return {textContent:"ea"};return null;},getElementById:id=>id===state.id?state:null};
+ return {querySelector(selector){if(selector==="form")return form;if(selector==="[id$='_AddProductButton']")return add;if(selector.includes("input[id$='_qty_"))return input;if(selector===".productPriceSegment")return {textContent:price};if(selector===".productPerSegment")return {textContent:"ea"};return null;},getElementById:id=>id===state.id?state:null};
 }
 function element(tag){return {tagName:tag.toUpperCase(),style:{},children:[],textContent:"",contentWindow:tag==="iframe"?{}:undefined,append(...children){this.children.push(...children);},appendChild(child){this.children.push(child);},remove(){this.removed=true;}};}
 async function fixture(options={}){
- const listeners={},messages=[],requests=[],session=options.session||storage(),model={user:options.user||"ckunkel2",branch:"3",account:"Native test customer",items:options.items||[{pid:"9999",quantity:3}],postCount:0};
+ const listeners={},messages=[],requests=[],session=options.session||storage(),model={user:options.user||"ckunkel2",branch:"3",account:"Native test customer",price:"$27.57",pdpReads:0,items:options.items||[{pid:"9999",quantity:3}],postCount:0};
  const doc={readyState:"complete",documentElement:{dataset:{}},body:element("body"),createElement:element,addEventListener(){}};
  const win={document:doc,location:{origin:WT,pathname:"/Products.aspx",search:"?wlStorefrontPilot=1",hash:""},sessionStorage:session,crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,navigator:{locks:{request:async(name,config,work)=>{model.lockName=name;return work({});}}},
   addEventListener:(name,work)=>listeners[name]=work,removeEventListener:name=>delete listeners[name],
@@ -24,7 +24,7 @@ async function fixture(options={}){
    else if(parsed.pathname==="/AccountInfo_R.aspx")page={querySelector:()=>({textContent:model.account})};
    else if(parsed.pathname==="/ShoppingCart.aspx")page=cartPage(model.items);
    else if(parsed.pathname==="/ProductDetail.aspx"){
-    const pid=parsed.searchParams.get("pid");page=productPage(pid);
+    const pid=parsed.searchParams.get("pid");page=productPage(pid,model.price);if(config.method!=="POST"){model.pdpReads++;if(model.onPdpRead)model.onPdpRead();}
     if(config.method==="POST"){
      model.postCount++;const body=new URLSearchParams(config.body);
      assert.equal(body.get("__VIEWSTATE"),"fresh-viewstate");assert.equal(body.get("__EVENTVALIDATION"),"fresh-validation");
@@ -42,7 +42,8 @@ async function fixture(options={}){
  const frame=doc.body.children[0]?.children.find(child=>child.tagName==="IFRAME");
  if(frame)frame.contentWindow.postMessage=(message,origin)=>messages.push({message,origin});
  function hello(origin=LAB,source=frame?.contentWindow){return listeners.message?.({origin,source,data:{type:"wl:storefront:hello",version:1,channel}});}
- async function send(action="status",extra={},id="b".repeat(32),origin=LAB,source=frame?.contentWindow){await listeners.message?.({origin,source,data:{type:"wl:storefront:request",version:1,channel,id,action,...extra}});return messages.at(-1)?.message;}
+ let quoteNumber=0;
+ async function send(action="status",extra={},id="b".repeat(32),origin=LAB,source=frame?.contentWindow){if(action==="add"&&!Object.prototype.hasOwnProperty.call(extra,"quoteId")){const quoteId="c".repeat(24)+String(++quoteNumber).padStart(8,"0");await send("inspect",{pid:extra.pid},quoteId,origin,source);extra={...extra,quoteId};}await listeners.message?.({origin,source,data:{type:"wl:storefront:request",version:1,channel,id,action,...extra}});return messages.at(-1)?.message;}
  return {win,doc,model,messages,requests,session,frame,hello,send};
 }
 test("pilot authorization uses consistent native headings and the signed-in control",()=>{
@@ -112,4 +113,37 @@ test("ordinary visitors do not load the pilot module or make identity requests",
  const document={createElement:()=>({}),head:{appendChild:el=>scripts.push(el)}};
  for(const search of ["","?searchText=ckunkel2","?wlStorefrontPilot=0"]){vm.runInNewContext(probe,{window:{location:{pathname:"/Products.aspx",search}},document,URLSearchParams});}assert.equal(scripts.length,0);
  vm.runInNewContext(probe,{window:{location:{pathname:"/Products.aspx",search:"?wlStorefrontPilot=1"}},document,URLSearchParams});assert.equal(scripts.length,1);assert.match(scripts[0].src,/StorefrontBridge/);
+});
+test("native selling prices parse strictly, without silently choosing among multiple prices",()=>{
+ for(const [raw,wanted] of [["$33.69",3369],["$1,234.50",123450],["$0.00",null],["Call for price",null],["$39.99 $33.69",null],["33.69",null]])assert.equal(api.priceCents(raw),wanted);
+});
+function stockPage(values={}){return {querySelectorAll:()=>["Brenham","Bryan","Caldwell","Lexington","Groesbeck","Mexia","Buffalo"].map(name=>({querySelector:selector=>({textContent:selector.includes("Branch")?name:Object.prototype.hasOwnProperty.call(values,name)?String(values[name]):"10"})}))};}
+test("stock requires seven readable store rows and preserves unknown as unknown",()=>{
+ assert.equal(api.stock(stockPage({Caldwell:0})).find(row=>row.store==="Caldwell").available,0);
+ assert.equal(api.stock(stockPage({Caldwell:"1,234"})).find(row=>row.store==="Caldwell").available,1234);
+ assert.equal(api.stock(stockPage({Caldwell:"Call"})),null);
+ const missing=stockPage(),read=missing.querySelectorAll;missing.querySelectorAll=()=>read().slice(1);assert.equal(api.stock(missing),null);
+});
+test("a product inspection exposes only current native selling-price fields and has no cart side effect",async()=>{
+ const f=await fixture();await f.hello();const result=await f.send("inspect",{pid:"1584"},"e".repeat(32));
+ assert.equal(result.product.unitPriceCents,2757);assert.equal(result.product.store,"Caldwell");assert.equal(result.product.canAdd,true);assert.equal(result.product.stock,null);assert.equal(f.model.postCount,0);
+ assert.ok(result.product.expiresAt>result.product.checkedAt);assert.ok(!JSON.stringify(result).includes("Native test customer"));
+});
+test("adds require a fresh quote and stop before POST when the native price changes",async()=>{
+ const f=await fixture();await f.hello();
+ assert.equal((await f.send("add",{pid:"1584",quantity:2,quoteId:""})).code,"quote_expired");
+ const id="e".repeat(32);await f.send("inspect",{pid:"1584"},id);f.model.price="$28.00";
+ assert.equal((await f.send("add",{pid:"1584",quantity:2,quoteId:id})).code,"price_changed");assert.equal(f.model.postCount,0);
+});
+test("expired quotes cannot mutate the cart",async()=>{
+ const f=await fixture();await f.hello();const id="e".repeat(32);await f.send("inspect",{pid:"1584"},id);const real=Date.now;
+ try{Date.now=()=>real()+121000;assert.equal((await f.send("add",{pid:"1584",quantity:2,quoteId:id})).code,"quote_expired");assert.equal(f.model.postCount,0);}finally{Date.now=real;}
+});
+test("an account switch while native product details are loading blocks price disclosure and the add",async()=>{
+ const f=await fixture();await f.hello();f.model.onPdpRead=()=>{f.model.account="Changed customer";};
+ const response=await f.send("inspect",{pid:"1584"});assert.equal(response.code,"native_account_changed");assert.ok(!response.product);assert.equal(f.model.postCount,0);
+});
+test("two deliberate adds accumulate quantity while preserving every baseline line",async()=>{
+ const f=await fixture();await f.hello();await f.send("add",{pid:"1584",quantity:2},"d".repeat(32));await f.send("add",{pid:"1584",quantity:3},"e".repeat(32));
+ assert.deepEqual(f.model.items,[{pid:"9999",quantity:3},{pid:"1584",quantity:5}]);assert.equal(f.model.postCount,2);
 });
