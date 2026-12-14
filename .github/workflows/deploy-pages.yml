@@ -19,6 +19,8 @@ jobs:
       - name: Validate shared runtime source
         run: |
           node --check headermodern.js
+          node --check CustomerCartHelper.js
+          node --check wl-cart-chat.js
           node --check StorefrontBridge.js
           node --check lib/storefront-lab-client.js
           node --check lib/storefront-lab-page.js
