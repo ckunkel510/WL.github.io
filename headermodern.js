@@ -498,7 +498,18 @@
     if (window.WLTawkCommerceAssist || document.querySelector("script[data-wl-tawk-commerce-assist]")) return;
 
     var script = document.createElement("script");
-    script.src = TAWK_COMMERCE_ASSIST_URL;
+    // Customer-directed cart helper preview, isolated until native verification.
+    var previewFlag = new URLSearchParams(window.location.search).get('wlCartHelper');
+    var cartPreview = previewFlag === '1';
+    try {
+      if (previewFlag === '0') window.sessionStorage.removeItem('wl_customer_cart_preview_v1');
+      if (cartPreview) window.sessionStorage.setItem('wl_customer_cart_preview_v1', String(Date.now()));
+      var previewAt = Number(window.sessionStorage.getItem('wl_customer_cart_preview_v1'));
+      cartPreview = cartPreview || (previewAt > 0 && Date.now() - previewAt >= 0 && Date.now() - previewAt < 1800000);
+    } catch (_) {}
+    script.src = cartPreview
+      ? 'https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-1'
+      : TAWK_COMMERCE_ASSIST_URL;
     script.async = true;
     script.setAttribute("data-wl-tawk-commerce-assist", "true");
     document.head.appendChild(script);

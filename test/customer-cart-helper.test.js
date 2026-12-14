@@ -1,0 +1,153 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto').webcrypto;
+const api=require('../CustomerCartHelper');
+function storage(){const data=new Map();return {get length(){return data.size;},key:i=>[...data.keys()][i]||null,getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};}
+function control(id,target){return {id,name:id.replace(/_/g,'$'),value:'',disabled:false,getAttribute:key=>key==='href'?"javascript:__doPostBack('"+target+"','')":null};}
+function fixture(options={}) {
+ const model={user:options.guest?'':'ckunkel2',account:'Native test account',branch:'3',price:'$7.69',unit:'ea',code:'1441328',items:[{pid:'9000',code:'UNCHANGED',quantity:4,unit:'ea'}],posts:0,reads:0,requests:[],tokens:new Map(),...options.model};
+ const pages=new Map(),local=options.storage||storage();let serial=0;
+ function signed(page){const query=page.querySelector;page.querySelector=s=>/SignOut/.test(s)?(model.user?{}:null):/a\[href\*="SignIn"\]/.test(s)?(!model.user?{}:null):query(s);return page;}
+ function form(kind,pid,inputs){const token='fixture-'+(++serial);model.tokens.set(kind+pid,token);const state={name:'__VIEWSTATE',value:token};return {elements:[state,...inputs],getAttribute:()=>kind==='product'?'/ProductDetail.aspx?pid='+pid:'/ShoppingCart.aspx'};}
+ function product(pid){const input={id:'ctl00_PageBody_productDetail_ctl00_qty_'+pid,name:'ctl00$PageBody$productDetail$ctl00$qty_'+pid,value:'1'};
+  const state={id:input.id+'_ClientState',name:input.id+'_ClientState',value:'{"enabled":true}'};
+  const add=control('ctl00_PageBody_productDetail_ctl00_AddProductButton','ctl00$PageBody$productDetail$ctl00$AddProductButton');
+  const f=form('product',pid,[input,state]);const price=model.price,unit=model.unit,code=model.code;
+  return signed({querySelector:s=>s==='form'?f:s==='[id$="_AddProductButton"]'?add:s.includes('input[id$="_qty_')?input:s==='.productPerSegment'?{textContent:unit}:s==='.productPriceSegment'?{textContent:price}:s.includes('.productDescriptionOnThisPageFull')?{textContent:'Native grill brush'}:null,querySelectorAll:s=>s==='.formPageHeader'?[{textContent:'Product Code: '+code}]:[],getElementById:id=>id===state.id?state:null});
+ }
+ function cartPage(items=model.items){let controls=[];
+  const rows=items.map((i,index)=>{
+   const link={textContent:i.code||'SKU'+i.pid,getAttribute:()=>'/ProductDetail.aspx?pid='+i.pid,parentElement:null};
+   const input={id:'ctl00_PageBody_CartLineControl_L'+index+'_qty_'+i.pid,name:'ctl00$PageBody$CartLineControl_L'+index+'$qty_'+i.pid,value:String(i.quantity),closest:()=>null};
+   const state={id:input.id+'_ClientState',name:input.id+'_ClientState',value:'{}'};controls.push(input,state);
+   return {textContent:'Native cart line',getAttribute:k=>k==='data-wl-cart-unit'?i.unit:null,querySelectorAll:s=>s==='a[href]'?[link]:[],querySelector:s=>s.includes('input[id*="_qty_')?input:s.includes('data-title="Description"')?{textContent:i.code}:s.includes('_refQty_')?control('',options.badTarget?'ctl00$PageBody$CompleteCheckoutButton':'ctl00$PageBody$CartLineControl_L'+index+'$refQty_'+i.pid):s.includes('_del_')?control('','ctl00$PageBody$CartLineControl_L'+index+'$del_'+i.pid):null,_state:state};
+  });const f=form('cart','',controls);
+  return signed({querySelector:s=>s==='form'?f:s==='.mainContents,#MainLayoutRow,main'?{textContent:rows.length?'Shopping Cart':'Your cart is currently empty.'}:null,querySelectorAll:s=>s==='.shopping-cart-item'?rows:[],getElementById:id=>rows.map(r=>r._state).find(s=>s.id===id)||null});
+ }
+ function settings(){return {querySelector:s=>/SignOut/.test(s)&&model.user?{}:null,querySelectorAll:()=>model.user?[{textContent:"Change password for user '"+model.user+"'"}]:[],getElementById:()=>({value:model.branch})};}
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx'},document:{getElementById:()=>null},localStorage:local,sessionStorage:storage(),crypto,TextEncoder,AbortController,setTimeout,clearTimeout,DOMParser:class{parseFromString(key){return pages.get(key);}},navigator:{locks:{async request(name,opts,fn){model.lockNames=(model.lockNames||[]).concat(name);return fn(options.noLock?null:{});}}},async fetch(url,opts={}){
+  model.requests.push({url,options:opts});if(options.pause)await options.pause(url,opts,model);
+  if(/blocked-products\.json/.test(url))return {ok:!options.policyFail,async json(){return {blockedProductIds:options.blocked||[]};}};
+  const u=new URL(url),pid=u.searchParams.get('pid')||'';let page;
+  if(opts.method==='POST') {
+   model.posts++;const body=new URLSearchParams(opts.body),target=body.get('__EVENTTARGET');
+   const kind=u.pathname==='/ProductDetail.aspx'?'product':'cart';assert.equal(body.get('__VIEWSTATE'),model.tokens.get(kind+pid));
+   assert.equal(opts.credentials,'same-origin');assert.match(opts.headers['Content-Type'],/application\/x-www-form-urlencoded/);
+   if(/\$AddProductButton$/.test(target)){const n=Number(body.get('ctl00$PageBody$productDetail$ctl00$qty_'+pid));const state=JSON.parse(body.get('ctl00_PageBody_productDetail_ctl00_qty_'+pid+'_ClientState'));assert.equal(state.valueAsString,String(n));let line=model.items.find(i=>i.pid===pid);if(line)line.quantity+=n;else model.items.push({pid,quantity:n,unit:model.unit,code:model.code});}
+   else if(/\$refQty_\d+$/.test(target)){const p=target.match(/refQty_(\d+)/)[1],key=[...body.keys()].find(k=>k.endsWith('$qty_'+p));model.items.find(i=>i.pid===p).quantity=Number(body.get(key));const stateKey=[...body.keys()].find(k=>k.endsWith('_qty_'+p+'_ClientState'));assert.equal(JSON.parse(body.get(stateKey)).valueAsString,body.get(key));}
+   else if(/\$del_\d+$/.test(target)){const p=target.match(/del_(\d+)/)[1];model.items=model.items.filter(i=>i.pid!==p);}
+   else throw Error('Unexpected mutation target');
+   if(options.changeOther)model.items.find(i=>i.pid==='9000').quantity++;
+   if(options.timeoutAfterPost)throw Error('Network interrupted after send');
+  }
+  if(u.pathname==='/ShoppingCart.aspx'){model.reads++;page=cartPage();}
+  else if(u.pathname==='/ProductDetail.aspx')page=product(pid);
+  else if(u.pathname==='/AccountSettings.aspx')page=settings();
+  else if(u.pathname==='/AccountInfo_R.aspx')page=signed({querySelector:s=>s.includes('.panelAccountInfo')?{textContent:model.account}:null});
+  else throw Error('Unexpected destination');
+  const key='page-'+(++serial);pages.set(key,page);return {ok:true,url:options.redirect?'https://webtrack.woodsonlumber.com/SignIn.aspx':url,async text(){return key;}};
+ }};
+ return {model,win,api:api.createAdapter(win),cartPage,local};
+}
+test('parses explicit edit and checkout requests without interpreting product-use questions as cart edits',()=>{
+ assert.equal(api.parseIntent('Change quantity of SKU 1441328 to 5').quantity,5);
+ assert.equal(api.parseIntent('Remove SKU 1441328 from my cart').action,'remove');
+ assert.equal(api.parseIntent('Please submit the order').action,'guide');
+ for(const s of ["Don't remove SKU 1441328",'How do I remove scratches from wood?','Change my store to Bryan','Never set the quantity to 3'])assert.equal(api.parseIntent(s),null,s);
+ for(const s of ['Remove all items from my cart','Remove 2 of these items','Set item quantity to 0','Change qty to 1001','Remove SKU A1 and SKU B2'])assert.equal(api.parseIntent(s).action,'manual',s);
+});
+test('resolves exact cart codes or native PID links and leaves ambiguous pronouns for explicit line choice',()=>{
+ const items=[{pid:'3890',code:'1441328'},{pid:'12',code:'ABC-2'}];
+ for(const s of ['Remove SKU 1441328','Change product SKU 1441328 to 5','Remove 1441328 from cart','Remove https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890 from cart'])assert.equal(api.resolveLine(items,{text:s})[0].pid,'3890',s);
+ assert.equal(api.resolveLine(items,{text:'Remove it from my cart'}).length,0);assert.equal(api.resolveLine(items,{text:'Remove SKU 999'}).length,0);
+});
+test('quantity validation preserves requested values instead of silently clamping or rounding',()=>{
+ assert.equal(api.quantity(1000,'ea'),1000);assert.equal(api.quantity(2.125,'lf'),2.125);
+ for(const pair of [[1.5,'ea'],[1001,'ea'],[0,'box'],[-1,'ft'],[2,'unknown'],['2.1234','lf']])assert.equal(api.quantity(...pair),null);
+});
+test('customer confirmation adds once with current native form state and preserves the entire existing basket',async()=>{
+ const f=fixture();const plan=await f.api.review('add','3890',2);assert.equal(f.model.posts,0);assert.equal(plan.product.price,769);
+ assert.equal((await f.api.confirm(plan.id)).confirmed,true);assert.equal(f.model.posts,1);
+ assert.deepEqual(f.model.items,[{pid:'9000',code:'UNCHANGED',quantity:4,unit:'ea'},{pid:'3890',quantity:2,unit:'ea',code:'1441328'}]);
+ assert.ok(f.model.lockNames.some(s=>/^wl_buy_now_pilot_v1:lock:[a-f0-9]{64}$/.test(s)));
+});
+test('guest cart confirmation uses native guest session and exact cumulative quantities',async()=>{
+ const f=fixture({guest:true,model:{items:[{pid:'3890',code:'1441328',quantity:2,unit:'ea'}]}});
+ const p=await f.api.review('add','3890',3);assert.equal(p.oldQuantity,2);await f.api.confirm(p.id);assert.equal(f.model.items[0].quantity,5);
+ assert.ok(f.model.lockNames.includes('wl_buy_now_pilot_v1:lock:guest'));
+});
+test('quantity update and removal post only the native target line, preserving another product',async()=>{
+ const f=fixture({model:{items:[{pid:'9000',code:'UNCHANGED',quantity:4,unit:'ea'},{pid:'3890',code:'1441328',quantity:2,unit:'ea'}]}});
+ let p=await f.api.review('set_quantity','3890',5);await f.api.confirm(p.id);assert.equal(f.model.items[1].quantity,5);assert.equal(f.model.items[0].quantity,4);
+ p=await f.api.review('remove','3890',0);await f.api.confirm(p.id);assert.deepEqual(f.model.items,[{pid:'9000',code:'UNCHANGED',quantity:4,unit:'ea'}]);assert.equal(f.model.posts,2);
+});
+test('changed account, branch, basket, native price or unit stops before any POST',async()=>{
+ for(const [field,value] of [['user','another-test-login'],['account','Another test customer'],['branch','5'],['price','$8.00'],['unit','box']]){
+  const f=fixture(),p=await f.api.review('add','3890',1);f.model[field]=value;await assert.rejects(f.api.confirm(p.id));assert.equal(f.model.posts,0,field);
+ }
+ const f=fixture(),p=await f.api.review('add','3890',1);f.model.items[0].quantity++;await assert.rejects(f.api.confirm(p.id),/cart_changed/);assert.equal(f.model.posts,0);
+});
+test('uncertain response reconciles exact expected basket without resending the mutation',async()=>{
+ const f=fixture({timeoutAfterPost:true}),p=await f.api.review('add','3890',2);await assert.rejects(f.api.confirm(p.id));assert.ok(f.local.getItem('wl_customer_cart_pending_v1'));
+ assert.equal((await f.api.confirm(p.id)).confirmed,true);assert.equal(f.model.posts,1);assert.equal(f.local.getItem('wl_customer_cart_pending_v1'),null);
+});
+test('unexpected change to any other line keeps the uncertainty barrier and prevents a second mutation',async()=>{
+ const f=fixture({changeOther:true}),p=await f.api.review('add','3890',2);await assert.rejects(f.api.confirm(p.id),/previous_change_unconfirmed/);
+ await assert.rejects(f.api.confirm(p.id),/previous_change_unconfirmed/);assert.equal(f.model.posts,1);assert.ok(f.local.getItem('wl_customer_cart_pending_v1'));
+});
+test('blocked purchase policy, missing browser lock, redirects and storage failure cannot silently fall through',async()=>{
+ for(const options of [{blocked:['3890']},{policyFail:true},{redirect:true}]){const f=fixture(options);await assert.rejects(f.api.review('add','3890',1));assert.equal(f.model.posts,0);}
+ const f=fixture({noLock:true}),p=await f.api.review('add','3890',1);await assert.rejects(f.api.confirm(p.id),/another_cart_change/);assert.equal(f.model.posts,0);
+ const broken=storage();broken.setItem=()=>{throw Error('blocked');};const b=fixture({storage:broken}),q=await b.api.review('add','3890',1);await assert.rejects(b.api.confirm(q.id),/storage_unavailable/);assert.equal(b.model.posts,0);
+});
+test('a hostile cart target cannot become an order submission and no public request receives cart or account data',async()=>{
+ const f=fixture({badTarget:true,model:{items:[{pid:'3890',code:'1441328',quantity:2,unit:'ea'}]}}),p=await f.api.review('set_quantity','3890',3);
+ await assert.rejects(f.api.confirm(p.id),/native_action_invalid/);assert.equal(f.model.posts,0);
+ for(const request of f.model.requests.filter(r=>!r.url.startsWith('https://webtrack.woodsonlumber.com/'))){assert.match(request.url,/blocked-products\.json$/);assert.equal(request.options.body,undefined);assert.equal(request.options.credentials,'omit');}
+});
+test('checkout detection reads only native control presence and cannot change payment or final-order fields',()=>{
+ for(const [id,want] of [['ctl00_PageBody_SaleTypeSelector_rbCollectLater','details'],['ctl00_PageBody_btnContinue_DeliveryAndPromotionCodesView','shipping'],['ctl00_PageBody_btnContinue_CardOnFileView','payment'],['ctl00_PageBody_CompleteCheckoutButton','review']])assert.equal(api.stage({getElementById:key=>key===id?{}:null}),want);
+ const f=fixture();f.win.location.pathname='/ShoppingCart.aspx';f.win.document={getElementById:()=>({})};return assert.rejects(f.api.review('add','3890',1),/checkout_active/);
+});
+test('public boot refuses frames, other origins and account-only pages',()=>{
+ for(const mode of ['frame','origin','account']){const win={location:{origin:mode==='origin'?'https://example.invalid':'https://webtrack.woodsonlumber.com',pathname:mode==='account'?'/AccountInfo_R.aspx':'/ShoppingCart.aspx'}};win.top=mode==='frame'?{}:win;assert.equal(api.boot(win),null);}
+});
+test('manual uncertainty recovery requires a fresh explicit review and never resends the old request',async()=>{
+ const f=fixture({changeOther:true}),p=await f.api.review('add','3890',2);await assert.rejects(f.api.confirm(p.id));
+ const recovery=await f.api.reviewRecovery();assert.equal(recovery.items.find(i=>i.code==='1441328').quantity,2);
+ await f.api.acknowledgeRecovery(recovery.id);assert.equal(f.local.getItem('wl_customer_cart_pending_v1'),null);assert.equal(f.model.posts,1);
+ await assert.rejects(f.api.confirm(p.id),/review_expired/);assert.equal(f.model.posts,1);
+});
+test('manual acknowledgment cannot clear an uncertainty record after the basket changes again',async()=>{
+ const f=fixture({changeOther:true}),p=await f.api.review('add','3890',1);await assert.rejects(f.api.confirm(p.id));const recovery=await f.api.reviewRecovery();
+ f.model.items[0].quantity++;await assert.rejects(f.api.acknowledgeRecovery(recovery.id),/cart_changed/);assert.ok(f.local.getItem('wl_customer_cart_pending_v1'));assert.equal(f.model.posts,1);
+});
+test('expired reviews, configured cuts, pallet baskets and concurrent clicks cannot mutate',async()=>{
+ const f=fixture(),p=await f.api.review('add','3890',1),now=Date.now;try{Date.now=()=>now()+120001;await assert.rejects(f.api.confirm(p.id),/review_expired/);}finally{Date.now=now;}assert.equal(f.model.posts,0);
+ const cuts=fixture();cuts.win.sessionStorage.setItem('wl_cut_to_ship_v1',JSON.stringify({x:{productId:'3890'}}));await assert.rejects(cuts.api.review('add','3890',1),/product_needs_native_page/);
+ const pallet=fixture({model:{items:[{pid:'23297',code:'EPALLETS',quantity:1,unit:'ea'}]}});await assert.rejects(pallet.api.review('add','3890',1),/unsupported_cart/);
+ const c=fixture(),q=await c.api.review('add','3890',1),first=c.api.confirm(q.id);await assert.rejects(c.api.confirm(q.id),/helper_busy/);await first;assert.equal(c.model.posts,1);
+});
+test('chat integration opens native review once for an explicit code and cancels on a negated request',async()=>{
+ const chat=require('../wl-cart-chat');const values=storage(),reviews=[];let open=false,publicCalls=0;
+ const helper={handleMessage:s=>api.parseIntent(s)!==null,isOpen:()=>open,close(){open=false;},async reviewAdd(product,n,code){reviews.push({product,n,code});open=true;return true;}};
+ const doc={title:'Products',getElementById:()=>null,querySelector:()=>null,body:null};
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:values,WLCustomerCartHelper:{client:helper},Tawk_API:{},setTimeout,clearTimeout,async fetch(url,opts){publicCalls++;assert.equal(JSON.parse(opts.body).query,'1441328');return {ok:true,json:async()=>({results:[{productCode:'1441328',productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890'}]})};}};win.top=win;
+ chat.init(win,doc);await win.Tawk_API.onChatMessageVisitor('Add 2 of product 1441328 to my cart');assert.equal(publicCalls,1);assert.equal(reviews.length,1);assert.equal(reviews[0].n,2);assert.equal(reviews[0].code,'1441328');
+ await win.Tawk_API.onChatMessageAgent('Product https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890');assert.equal(reviews.length,1);
+ await win.Tawk_API.onChatMessageVisitor("Don't add it");assert.equal(open,false);
+ for(const s of ['Add -2 items','Add 1001 items','Add 1/2 items','Add 1e3 items'])assert.equal(chat.extractQuantity(s),0,s);
+ assert.equal(chat.extractQuantity('Add 2.125 items'),2.125);
+});
+test('missing helper never falls through to the old automatic cart POST',async()=>{
+ const chat=require('../wl-cart-chat');let requests=0;const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx'},__WLCustomerCartLoading:Promise.resolve(null),fetch:async()=>{requests++;throw Error('unexpected');}};
+ assert.equal(await chat.performProductAction(win,{body:null},{action:'add_to_cart',quantity:1},{pid:'3890',url:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890'}),false);assert.equal(requests,0);
+});
+test('preview header selects the new runtime only for deliberate opt-in, preserving ordinary customer entry',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../headermodern.js'),'utf8');
+ const block=source.slice(source.indexOf('  function loadTawkCommerceAssist()'),source.indexOf('  function loadAddressManager()'));
+ for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
+  const context=vm.createContext({window:win,document:doc,URLSearchParams,TAWK_COMMERCE_ASSIST_URL:'https://ckunkel510.github.io/WL.github.io/wl-chat.js?v=20260924-1'});vm.runInContext(block,context);context.loadTawkCommerceAssist();
+  assert.equal(scripts.length,1);assert.equal(scripts[0].src.includes('/wl-cart-chat.js'),search==='?wlCartHelper=1');
+ }
+});
+module.exports={fixture};
