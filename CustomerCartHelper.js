@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-1';
+  var VERSION = '20261214-cart-helper-2';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -52,7 +52,11 @@
     return text(row.getAttribute('data-wl-cart-unit') || explicit?.textContent || (wrap && Array.from(wrap.childNodes).filter(function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join(' '))).toLowerCase();
   }
   function cart(page) {
-    var rows = Array.from(page.querySelectorAll('.shopping-cart-item')), seen = new Set();
+    var rows = Array.from(page.querySelectorAll('.shopping-cart-item')).filter(function(row){
+      // WebTrack uses the same class for its five-column table heading.
+      // Ignore only that exact noninteractive header, never an unreadable line.
+      return !!row.querySelector('input,a[href]') || Array.from(row.querySelectorAll('h5')).map(function(e){return text(e.textContent).toLowerCase();}).join('|')!=='product|stock|price|quantity|total';
+    }), seen = new Set();
     if (rows.length > 60) fail('unsupported_cart');
     if (!rows.length && !/your (?:shopping )?cart (?:is (?:currently )?)?empty/i.test(text(page.querySelector('.mainContents,#MainLayoutRow,main')?.textContent))) fail('unreadable_cart');
     var items = rows.map(function (row) {
