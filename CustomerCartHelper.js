@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-2';
+  var VERSION = '20261214-cart-helper-3';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -67,7 +67,7 @@
       if (!pid || !input || !/CartLineControl_[^_]+_qty_\d+$/.test(input.id || '') || input.id.match(/_qty_(\d+)$/)?.[1] !== pid || seen.has(pid) || !Number.isFinite(n) || n <= 0 || n > 1000000 || !unit) fail('unsupported_cart');
       if (Array.from(row.querySelectorAll('input[id$="_txtSpecialProductCode"],input[id$="_txtSpecialProductDescription"]')).some(function (e) { return text(e.value); }) || /customized special order|cut to ship|configured product/i.test(row.textContent)) fail('unsupported_cart');
       seen.add(pid);
-      return {pid:pid, code:text(link.textContent).replace(/^SKU\s*/i, ''), name:text(row.querySelector('[data-title="Description"],.description,.ProductDescription,.cart-item-card p.small,.cart-item-card p.text-secondary')?.textContent || link.parentElement?.nextElementSibling?.textContent || link.textContent).slice(0,180), quantity:n, unit:unit, row:row, input:input};
+      return {pid:pid, code:text(link.textContent).replace(/^SKU\s*/i, ''), name:text(row.querySelector('[data-title="Description"],.description,.ProductDescription,.cart-item-card p.small,.cart-item-card p.text-secondary')?.textContent || link.parentElement?.parentElement?.nextElementSibling?.textContent || link.parentElement?.nextElementSibling?.textContent || link.textContent).slice(0,180), quantity:n, unit:unit, row:row, input:input};
     });
     return {page:page, items:items};
   }
@@ -146,7 +146,7 @@
     var action = /\b(?:remove|delete)\b/i.test(s) && /\b(?:cart|basket|sku|products?|items?|it|that|this|those|them)\b/i.test(s) ? 'remove' : /\b(?:change|set|update|make)\b/i.test(s) && /\b(?:quantity|qty|to \d)\b/i.test(s) ? 'set_quantity' : '';
     if (!action) return null;
     if (/\b(?:empty|clear|all items|everything|all products)\b/i.test(s) || /\b(?:remove|delete)\s+\d+\s+(?:of|from)\b/i.test(s)) return {action:'manual'};
-    var q = s.match(/\b(?:to|quantity|qty)\s*(?:of|is|:|=)?\s*(\d+(?:\.\d{1,3})?)(?![\d.])/i);
+    var q = s.match(/\b(?:to|quantity|qty)\s*(?:of|is|:|=)?\s*(\d+(?:\.\d{1,3})?)(?![\da-z]|\.\d)/i);
     if (action === 'set_quantity' && (!q || Number(q[1]) <= 0 || Number(q[1]) > 1000)) return {action:'manual'};
     return {action:action, quantity:q ? Number(q[1]) : null, text:s};
   }
@@ -371,7 +371,7 @@
         if(!items.length)panel.appendChild(element('p','Your cart is empty.'));
         items.forEach(function(i){var p=element('p',i.code+' · '+i.name+' — '+i.quantity+' '+i.unit);panel.appendChild(p);if(intent)p.appendChild(button('Choose '+i.code,function(){showReview(intent.action,i.pid,intent.quantity);}));});
         link('Open native cart','/ShoppingCart.aspx');if(!intent)panel.appendChild(button('Guide checkout',guide));backToChat();
-      } catch(e){if(seq===generation){surface('Cart help');status(errorText(e),true);link('Open native cart','/ShoppingCart.aspx');recoveryButton(e);}}
+      } catch(e){if(seq===generation){surface('Cart help');status(errorText(e),true);link('Open native cart','/ShoppingCart.aspx');recoveryButton(e);backToChat();}}
     }
     function guide() {
       if(locked)return;generation++;try{win.sessionStorage.setItem(GUIDE,String(Date.now()));}catch(_){}
@@ -386,7 +386,7 @@
       }
     }
     function handleMessage(value) { var intent=parseIntent(value);if(!intent)return false;
-      if(intent.action==='guide')guide();else if(intent.action==='view_cart')cartView();else if(intent.action==='manual'){generation++;surface('Review the change in your cart');status('Use an exact item and target quantity, or choose one item to remove. Bulk removal and partial-removal guesses are not applied.');link('Open native cart','/ShoppingCart.aspx');}else cartView(intent);return true;
+      if(intent.action==='guide')guide();else if(intent.action==='view_cart')cartView();else if(intent.action==='manual'){generation++;surface('Review the change in your cart');status('Use an exact item and target quantity, or choose one item to remove. Bulk removal and partial-removal guesses are not applied.');link('Open native cart','/ShoppingCart.aspx');backToChat();}else cartView(intent);return true;
     }
     try{var flash=Number(win.sessionStorage.getItem(FLASH));win.sessionStorage.removeItem(FLASH);
       if(flash && Date.now()-flash<30000){surface('Cart updated');status('WebTrack confirmed the exact change. Your current cart is shown on this page.');panel.appendChild(button('Guide checkout',guide));backToChat();}

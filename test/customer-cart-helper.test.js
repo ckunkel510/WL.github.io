@@ -16,10 +16,10 @@ function fixture(options={}) {
  }
  function cartPage(items=model.items){let controls=[];
   const rows=items.map((i,index)=>{
-   const link={textContent:i.code||'SKU'+i.pid,getAttribute:()=>'/ProductDetail.aspx?pid='+i.pid,parentElement:null};
+   const link={textContent:i.code||'SKU'+i.pid,getAttribute:()=>'/ProductDetail.aspx?pid='+i.pid,parentElement:{parentElement:{nextElementSibling:{textContent:i.name||'Native cart product'}}}};
    const input={id:'ctl00_PageBody_CartLineControl_L'+index+'_qty_'+i.pid,name:'ctl00$PageBody$CartLineControl_L'+index+'$qty_'+i.pid,value:String(i.quantity),closest:()=>null};
    const state={id:input.id+'_ClientState',name:input.id+'_ClientState',value:'{}'};controls.push(input,state);
-   return {textContent:'Native cart line',getAttribute:k=>k==='data-wl-cart-unit'?i.unit:null,querySelectorAll:s=>s==='a[href]'?[link]:[],querySelector:s=>s.includes('input[id*="_qty_')?input:s.includes('data-title="Description"')?{textContent:i.code}:s.includes('_refQty_')?control('',options.badTarget?'ctl00$PageBody$CompleteCheckoutButton':'ctl00$PageBody$CartLineControl_L'+index+'$refQty_'+i.pid):s.includes('_del_')?control('','ctl00$PageBody$CartLineControl_L'+index+'$del_'+i.pid):null,_state:state};
+   return {textContent:'Native cart line',getAttribute:k=>k==='data-wl-cart-unit'?i.unit:null,querySelectorAll:s=>s==='a[href]'?[link]:[],querySelector:s=>s.includes('input[id*="_qty_')?input:s.includes('data-title="Description"')?(options.rawCart?null:{textContent:i.code}):s.includes('_refQty_')?control('',options.badTarget?'ctl00$PageBody$CompleteCheckoutButton':'ctl00$PageBody$CartLineControl_L'+index+'$refQty_'+i.pid):s.includes('_del_')?control('','ctl00$PageBody$CartLineControl_L'+index+'$del_'+i.pid):null,_state:state};
   });const f=form('cart','',controls);
   return signed({querySelector:s=>s==='form'?f:s==='.mainContents,#MainLayoutRow,main'?{textContent:rows.length?'Shopping Cart':'Your cart is currently empty.'}:null,querySelectorAll:s=>s==='.shopping-cart-item'?rows:[],getElementById:id=>rows.map(r=>r._state).find(s=>s.id===id)||null});
  }
@@ -50,10 +50,11 @@ function fixture(options={}) {
 }
 test('parses explicit edit and checkout requests without interpreting product-use questions as cart edits',()=>{
  assert.equal(api.parseIntent('Change quantity of SKU 1441328 to 5').quantity,5);
+ for(const ending of ['.','!','?',' ea.'])assert.equal(api.parseIntent('Change quantity of SKU 1441328 to 5'+ending).quantity,5,ending);
  assert.equal(api.parseIntent('Remove SKU 1441328 from my cart').action,'remove');
  assert.equal(api.parseIntent('Please submit the order').action,'guide');
  for(const s of ["Don't remove SKU 1441328",'How do I remove scratches from wood?','Change my store to Bryan','Never set the quantity to 3'])assert.equal(api.parseIntent(s),null,s);
- for(const s of ['Remove all items from my cart','Remove 2 of these items','Set item quantity to 0','Change qty to 1001','Remove SKU A1 and SKU B2'])assert.equal(api.parseIntent(s).action,'manual',s);
+ for(const s of ['Remove all items from my cart','Remove 2 of these items','Set item quantity to 0','Change qty to 1001','Change qty to 5.1234','Change qty to 5e3','Remove SKU A1 and SKU B2'])assert.equal(api.parseIntent(s).action,'manual',s);
 });
 test('resolves exact cart codes or native PID links and leaves ambiguous pronouns for explicit line choice',()=>{
  const items=[{pid:'3890',code:'1441328'},{pid:'12',code:'ABC-2'}];
@@ -71,6 +72,10 @@ test('native five-column cart header is ignored while unreadable product-like ro
  assert.equal(api.cart(page).items.length,1);
  header.querySelectorAll=s=>s==='h5'?[{textContent:'Product'}]:[];
  assert.throws(()=>api.cart(page),/unsupported_cart/);
+});
+test('raw native cart description supplies a human-readable line name without changing its exact code',()=>{
+ const f=fixture({rawCart:true,model:{items:[{pid:'3890',code:'1441328',name:'Omaha Grill Brush, 18 inch Hardwood Handle',quantity:2,unit:'ea'}]}});
+ const line=api.cart(f.cartPage()).items[0];assert.equal(line.name,'Omaha Grill Brush, 18 inch Hardwood Handle');assert.equal(line.code,'1441328');
 });
 test('customer confirmation adds once with current native form state and preserves the entire existing basket',async()=>{
  const f=fixture();const plan=await f.api.review('add','3890',2);assert.equal(f.model.posts,0);assert.equal(plan.product.price,769);
