@@ -1,6 +1,7 @@
 "use strict";
 
 const { getAiCatalogProducts } = require("./ai-product-catalog");
+const { enrichProduct, detailLines } = require("../lib/ai-product-details");
 const { departments = [] } = require("../webtrack-departments.json");
 
 const STOP_WORDS = new Set([
@@ -315,6 +316,34 @@ function money(value) {
   return Number.isFinite(number) && number > 0 ? `$${number.toFixed(2)}` : "";
 }
 
+// Questions often contain an exact SKU plus words absent from a title, e.g.
+// "1441328 bristle material". Preserve exact identity without interpreting
+// ordinary short quantities/dimensions as native product IDs.
+function informationalIdentifier(products, query) {
+  const normalized = ` ${normalizeText(query)} `;
+  const matches = [];
+  for (const product of products) {
+    const identifier = [product.productCode, product.productId, product.gtin, product.mpn].find(value => {
+      const token = normalizeText(value);
+      if (!token || !normalized.includes(` ${token} `)) return false;
+      const prefix = normalized.slice(0, normalized.indexOf(` ${token} `)).trim();
+      if (/\b(?:not|except|excluding|instead of|rather than)(?:\s+(?:product|item|sku|code))?$/.test(prefix)) return false;
+      return token.replace(/ /g, "").length >= 5 ||
+        (/\d/.test(token) && /[a-z]/.test(token)) ||
+        new RegExp(`\\b(?:sku|code|pid|item number|product id)\\s+${token}\\b`).test(normalized);
+    });
+    if (identifier) matches.push(String(identifier));
+    if (matches.length > 1) return "";
+  }
+  return matches[0] || "";
+}
+
+async function enrichSearchMatches(ranked, query, lookup) {
+  return Promise.all(selectRelevantMatches(ranked, 3, query).map(async entry => ({
+    ...entry, product: await enrichProduct(entry.product, lookup)
+  })));
+}
+
 function publicProduct(product, rank) {
   return {
     rank,
@@ -330,7 +359,14 @@ function publicProduct(product, rank) {
     imageUrl: product.imageUrl,
     category: product.category,
     gtin: product.gtin,
-    mpn: product.mpn
+    mpn: product.mpn,
+    ...(product.detailsStatus ? {
+      detailsStatus: product.detailsStatus,
+      features: product.features || [],
+      specifications: product.specifications || [],
+      detailSource: product.detailSource || "",
+      detailsCheckedAt: product.detailsCheckedAt || ""
+    } : {})
   };
 }
 
@@ -380,7 +416,7 @@ function formatSearchResponse(query, ranked) {
       hasResults: false,
       matchType: "none",
       query,
-      answer: "I couldn't find a reliable match in Woodson Lumber's current online catalog. I can connect you with the team for help.\n[option] Speak to a human",
+      answer: "I couldn't find a reliable exact match in the online catalog. A Woodson store may still be able to source or quote it. Please share one missing product detail or your preferred store.",
       results: []
     };
   }
@@ -390,7 +426,7 @@ function formatSearchResponse(query, ranked) {
       ? "This is the best match I found:"
       : "These are the closest matches I found, with the most relevant first:",
     ...results.map(resultLine),
-    "Prices shown are Woodson's current published online prices. Branch inventory is confirmed separately."
+    ...(results.length === 1 ? detailLines(results[0], query) : [])
   ].join("\n");
   return { success: true, hasResults: true, matchType, query, answer, results };
 }
@@ -581,7 +617,9 @@ async function handler(req, res) {
         formatProductActionResponse(query, searchCatalog(catalog.products, actionQuery, 5), requestedAction)
       );
     }
-    return sendJson(res, 200, formatSearchResponse(query, searchCatalog(catalog.products, query, 8)));
+    const identifier = informationalIdentifier(catalog.products, query);
+    const ranked = searchCatalog(catalog.products, identifier || query, 8);
+    return sendJson(res, 200, formatSearchResponse(query, await enrichSearchMatches(ranked, query)));
   } catch (error) {
     console.error("AI product search failed:", error instanceof Error ? error.message : error);
     return sendJson(res, 500, {
@@ -600,6 +638,8 @@ module.exports._test = {
   dimensionalSignature,
   editDistanceAtMostOne,
   findEmbeddedProductIdentifier,
+  informationalIdentifier,
+  enrichSearchMatches,
   formatGroupResponse,
   formatProductActionResponse,
   formatSearchResponse,

@@ -1,0 +1,73 @@
+"use strict";
+process.env.NODE_ENV = "test";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const handler = require("../api/ai-product-search");
+const catalog = require("../api/ai-product-catalog");
+const content = require("../api/product-content");
+const { publishedDetails, enrichProduct } = require("../lib/ai-product-details");
+const product = { productId: "3890", productCode: "1441328", title: "Omaha Grill Brush, 18 inch Hardwood Handle", price: 7.69, productUrl: "https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890" };
+
+test("an exact SKU plus a specification question reaches the published product details", async () => {
+  catalog.resetMemoryAiCatalog();
+  content._test.resetProductContentCache();
+  await catalog.beginAiCatalogSnapshot({ id: "details-test-20261214", expectedProducts: 1 });
+  await catalog.writeAiCatalogChunk({ id: "details-test-20261214", products: [product] });
+  await catalog.activateAiCatalogSnapshot("details-test-20261214");
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async url => {
+    calls++;
+    assert.equal(new URL(url).searchParams.get("tq"), "select A, B, C, D, E, F where A = 3890");
+    return { ok: true, text: async () => "Productid,Description,Specifications,Features,Resources,Resource Link\n3890,Curved wooden handle with stainless steel bristles,Bristle Material:Stainless Steel,Stainless steel bristles,,\n3890,,Handle Material:Wood,,," };
+  };
+  try {
+    const response = { headers: {}, setHeader(key, value) { this.headers[key] = value; }, end(value) { this.body = JSON.parse(value); } };
+    await handler({ method: "POST", headers: {}, body: { query: "1441328 bristle and handle material" } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.results.length, 1);
+    assert.equal(response.body.results[0].productId, "3890");
+    assert.equal(response.body.results[0].detailsStatus, "available");
+    assert.equal(response.body.results[0].price, "$7.69");
+    assert.match(response.body.answer, /Bristle Material: Stainless Steel/);
+    assert.match(response.body.answer, /Handle Material: Wood/);
+    assert.equal(calls, 1);
+    await content.getPublishedProductContent("3890");
+    assert.equal(calls, 1, "chat and product pages share the published-content cache");
+  } finally { global.fetch = originalFetch; catalog.resetMemoryAiCatalog(); content._test.resetProductContentCache(); }
+});
+
+test("product questions do not reinterpret quantities or two different SKUs as one product", () => {
+  const rows = [product, { productId: "5", productCode: "1234567" }, { productId: "3893", productCode: "7654321" }];
+  assert.equal(handler._test.informationalIdentifier(rows, "5 grill brushes"), "");
+  assert.equal(handler._test.informationalIdentifier(rows, "compare 1441328 and 7654321"), "");
+  assert.equal(handler._test.informationalIdentifier(rows, "not product 1441328, a Weber brush"), "");
+  assert.equal(handler._test.informationalIdentifier(rows, "what material is product id 3890"), "3890");
+});
+
+test("published enrichment is product-bound and drops unknown or internal fields", () => {
+  const raw = { productId: "3890", description: "Public description", cost: 2, vendorTerms: "private", features: ["Stainless steel bristles", "Supplier price: private"], specifications: [{ name: "Bristle Material", value: "Stainless Steel" }, { name: "Average cost", value: "$2" }], merchant: { private: "never" } };
+  assert.equal(publishedDetails(raw, "3893"), null);
+  const result = publishedDetails(raw, "3890");
+  assert.deepEqual(result.specifications, [{ name: "Bristle Material", value: "Stainless Steel" }]);
+  assert.deepEqual(result.features, ["Stainless steel bristles"]);
+  assert.doesNotMatch(JSON.stringify(result), /private|vendorTerms|merchant|Average cost/);
+});
+
+test("failed or missing supplementary content preserves verified identity without inventing specifications", async () => {
+  const failed = await enrichProduct(product, async () => { throw Error("timeout"); });
+  assert.equal(failed.productCode, "1441328");
+  assert.equal(failed.price, 7.69);
+  assert.equal(failed.detailsStatus, "temporarily_unavailable");
+  assert.equal(failed.specifications, undefined);
+  const absent = await enrichProduct(product, async () => null);
+  assert.equal(absent.detailsStatus, "not_published");
+  assert.equal(absent.productUrl, product.productUrl);
+});
+
+test("an ordinary catalog miss offers clarification without claiming a transfer occurred", () => {
+  const response = handler._test.formatSearchResponse("unlisted product", []);
+  assert.equal(response.hasResults, false);
+  assert.doesNotMatch(response.answer, /connect you|transferr|\[option\]/i);
+  assert.match(response.answer, /source or quote/i);
+});
