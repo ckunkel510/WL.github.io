@@ -508,7 +508,7 @@
       cartPreview = cartPreview || (previewAt > 0 && Date.now() - previewAt >= 0 && Date.now() - previewAt < 1800000);
     } catch (_) {}
     script.src = cartPreview
-      ? 'https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-2'
+      ? 'https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-3'
       : TAWK_COMMERCE_ASSIST_URL;
     script.async = true;
     script.setAttribute("data-wl-tawk-commerce-assist", "true");
