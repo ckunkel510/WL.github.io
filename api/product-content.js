@@ -277,10 +277,10 @@ async function writeCachedContent(productId, content, ttlSeconds = cacheSeconds(
   });
 }
 
-async function fetchSheetContent(productId, fetchImpl = global.fetch) {
+async function fetchSheetContent(productId, fetchImpl = global.fetch, timeoutMs = 8000) {
   if (typeof fetchImpl !== "function") throw new Error("A fetch implementation is required.");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), Math.max(100, Math.min(8000, timeoutMs)));
   try {
     const response = await fetchImpl(buildSheetQueryUrl(productId), {
       headers: { Accept: "text/csv" },
@@ -292,6 +292,17 @@ async function fetchSheetContent(productId, fetchImpl = global.fetch) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+// Share the same published, product-scoped content/cache with customer chat.
+// Callers never receive sheet rows for other products or unpublished fields.
+async function getPublishedProductContent(productId, { fetchImpl = global.fetch, timeoutMs = 2500 } = {}) {
+  const id = cleanProductId(productId);
+  const cached = await readCachedContent(id);
+  if (cached && String(cached.productId) === id) return cached;
+  const content = await fetchSheetContent(id, fetchImpl, timeoutMs);
+  if (content) await writeCachedContent(id, content);
+  return content;
 }
 
 function sendJson(res, status, payload, headers = {}) {
@@ -358,6 +369,7 @@ function resetProductContentCache() {
 }
 
 module.exports = handler;
+module.exports.getPublishedProductContent = getPublishedProductContent;
 module.exports._test = {
   buildSheetQueryUrl,
   cacheSeconds,
