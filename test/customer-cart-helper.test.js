@@ -64,6 +64,14 @@ test('quantity validation preserves requested values instead of silently clampin
  assert.equal(api.quantity(1000,'ea'),1000);assert.equal(api.quantity(2.125,'lf'),2.125);
  for(const pair of [[1.5,'ea'],[1001,'ea'],[0,'box'],[-1,'ft'],[2,'unknown'],['2.1234','lf']])assert.equal(api.quantity(...pair),null);
 });
+test('native five-column cart header is ignored while unreadable product-like rows still stop verification',()=>{
+ const f=fixture(),page=f.cartPage(),original=page.querySelectorAll;
+ const header={getAttribute:()=>null,querySelector:()=>null,querySelectorAll:s=>s==='h5'?['Product','Stock','Price','Quantity','Total'].map(textContent=>({textContent})):[]};
+ page.querySelectorAll=s=>s==='.shopping-cart-item'?[header,...original(s)]:original(s);
+ assert.equal(api.cart(page).items.length,1);
+ header.querySelectorAll=s=>s==='h5'?[{textContent:'Product'}]:[];
+ assert.throws(()=>api.cart(page),/unsupported_cart/);
+});
 test('customer confirmation adds once with current native form state and preserves the entire existing basket',async()=>{
  const f=fixture();const plan=await f.api.review('add','3890',2);assert.equal(f.model.posts,0);assert.equal(plan.product.price,769);
  assert.equal((await f.api.confirm(plan.id)).confirmed,true);assert.equal(f.model.posts,1);
