@@ -43,6 +43,13 @@
   }
   function decode(hash){try{if(!String(hash).startsWith(PREFIX) || hash.length>6520)return null;return normalize(JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))));}catch(_){return null;}}
   function chain(tawk,key,work){var before=tawk[key];tawk[key]=function(){try{if(typeof before==='function')before.apply(this,arguments);}catch(_){}return work.apply(this,arguments);};}
+  function subscribe(win,tawk,key,event,work){
+    // Tawk snapshots API callbacks at startup. Wix can load this shared header
+    // afterward; its current widget also dispatches these DOM CustomEvents.
+    // Select one transport, so an early callback and its event cannot both run.
+    if(typeof tawk.getStatus==='function' && typeof win.addEventListener==='function')win.addEventListener(event,function(e){return work(e.detail);});
+    else chain(tawk,key,work);
+  }
   function library(win,doc){
     if(win.WLCustomerCartHelper)return Promise.resolve(win.WLCustomerCartHelper);
     if(win.__WLChatParserLoading)return win.__WLChatParserLoading;
@@ -80,8 +87,8 @@
     function chosen(){return refs.length===1?refs[0]:null;}
     async function search(query){var controller=win.AbortController?new win.AbortController():null,timer=controller?win.setTimeout(()=>controller.abort(),20000):null;try{var r=await win.fetch('https://wl-upsrates.vercel.app/api/ai-product-search',{method:'POST',credentials:'omit',cache:'no-store',signal:controller?.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({query:query})});if(!r.ok)throw Error('search_unavailable');return r.json();}finally{if(timer)win.clearTimeout(timer);}}
     function resultRefs(data){return (data.results || []).map(function(p){var purl=chat.safeProductUrl(p.productUrl);return purl?reference({pid:purl.pid,code:p.productCode}):null;}).filter(Boolean).slice(0,3);}
-    chain(tawk,'onLoad',sync);chain(tawk,'onChatStarted',sync);sync();
-    chain(tawk,'onChatMessageVisitor',async function(payload){
+    subscribe(win,tawk,'onLoad','tawkLoad',sync);subscribe(win,tawk,'onChatStarted','tawkChatStarted',sync);sync();
+    subscribe(win,tawk,'onChatMessageVisitor','tawkChatMessageVisitor',async function(payload){
       var current=++seq,text=chat.messageText(payload);pending=null;
       if(/\b(?:do not|don't|dont|never|not yet|cancel)\b/i.test(text))return;
       var pure=await library(win,doc);if(current!==seq)return;
@@ -108,7 +115,7 @@
       }
       if(!chat.canUseRememberedProduct(text))refs=[];
     });
-    chain(tawk,'onChatMessageAgent',function(payload){
+    subscribe(win,tawk,'onChatMessageAgent','tawkChatMessageAgent',function(payload){
       if(moving)return;var products=chat.productLinksFromMessage(payload),groups=chat.groupLinksFromMessage(payload);
       if(products.length){refs=products.slice(0,3);if(pending?.sequence===seq && pending.intent.action==='add_to_cart'){if(refs.length===1)go({v:1,kind:'add',ref:refs[0],quantity:pending.intent.quantity});return;}go({v:1,kind:'products',refs:refs});}
       else if(groups.length===1)go({v:1,kind:'group',url:groups[0].url});
