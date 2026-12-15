@@ -23,7 +23,8 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-12";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261215-cart-helper-13";
+  var SHOPPING_BRIDGE_URL = "https://ckunkel510.github.io/WL.github.io/ChatStoreBridge.js?v=20261215-1";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -381,6 +382,7 @@
     if (!win || !win.location) return "";
     try {
       var current = new URL(String(win.location.href || ""), WEBTRACK_ORIGIN);
+      if(['https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(current.origin))return new URL(current.pathname,current.origin).toString().slice(0,255);
       if (current.origin !== WEBTRACK_ORIGIN) return "";
       var safe = new URL(current.pathname || "/", WEBTRACK_ORIGIN);
       var path = safe.pathname.toLowerCase();
@@ -428,6 +430,7 @@
     if (!tawk || typeof tawk.setAttributes !== "function") return false;
     var attributes = currentPageAttributes(win, doc);
     if (!Object.keys(attributes).length) return false;
+    if(!attributes['current-product-id']){attributes['current-product-id']='';attributes['current-product-name']='';}
     try {
       tawk.setAttributes(attributes, function () {});
       return true;
@@ -874,6 +877,12 @@
     return win.__WLCustomerCartLoading;
   }
 
+  function loadShoppingBridge(win,doc){
+    if(win.WLChatStoreBridge)return win.WLChatStoreBridge.boot(win,doc);
+    if(doc.querySelector('script[data-wl-shopping-bridge]'))return;
+    var script=doc.createElement('script');script.src=SHOPPING_BRIDGE_URL;script.async=true;script.setAttribute('data-wl-shopping-bridge','true');doc.head.appendChild(script);
+  }
+
   async function performProductAction(win, doc, intent, product) {
     if (!intent || !product) return false;
 
@@ -910,6 +919,7 @@
 
   function init(win, doc) {
     if (!win || !doc || win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__) return false;
+    if(['https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(win.location.origin) && win.top===win){win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__=true;loadShoppingBridge(win,doc);return true;}
     if (win.location.origin !== WEBTRACK_ORIGIN) return false;
     if (win.top !== win) return false;
     win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__ = true;
@@ -917,6 +927,7 @@
     var tawk = win.Tawk_API = win.Tawk_API || {};
     var visitorSequence = 0, localMessageSequence=0, lastAutoBrowse='', lastAutoGroup='';
     var groupBrowse=groupBrowseReturn(win,doc,tawk);
+    win.__WLChatGroupBrowse=groupBrowse;
     var syncPageContext = function () {
       syncTawkPageContext(tawk, win, doc);
     };
@@ -925,6 +936,11 @@
     chainCallback(tawk, "onChatStarted", syncPageContext);
     syncPageContext();
     loadCartHelper(win, doc);
+    if(String(win.location.hash || '').startsWith('#wlChatShop=')){
+      win.__WLChatShoppingHandoff=win.location.hash;
+      try{win.history.replaceState(null,'',win.location.pathname+win.location.search);}catch(_){}
+      loadShoppingBridge(win,doc);
+    }
 
     chainCallback(tawk, "onChatMessageVisitor", async function (payload) {
       var sequence = ++visitorSequence;

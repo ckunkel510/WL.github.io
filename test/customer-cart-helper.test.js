@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-12$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261215-cart-helper-13$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -385,4 +385,8 @@ test('category browsing restores a Return to chat control across navigation and 
 });
 test('double-clicking the product Add to cart button cannot send a second mutation',async()=>{
  const f=reviewSurface();let finish;f.calls.waitDirect=new Promise(r=>{finish=r;});f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();const add=f.button('Add to cart');const first=add.click();await add.click();finish();await first;assert.equal(f.calls.posts,1);assert.equal(f.button('Confirm add'),undefined);
+});
+
+test('a Wix list handoff retains quantities and candidate choice without any native add',async()=>{
+ const f=reviewSurface();await f.client.importList([{quantity:'5',exactCode:'1441328',refs:[{pid:'3890'}]},{quantity:'2',exactCode:'',refs:[{pid:'3891'}]},{quantity:'',exactCode:'',refs:[]}]);assert.match(f.texts(),/1 of 3 lines selected/);assert.ok(f.button('Choose SKU 1441328'));assert.ok(f.button('Review selected items & prices'));assert.equal(f.calls.posts,0);assert.equal(f.calls.reviews.length,0);
 });

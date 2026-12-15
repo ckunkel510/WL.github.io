@@ -369,3 +369,13 @@ test('dimensional post search excludes caps and preserves requested material and
  assert.equal(search.searchCatalog(products,'4x4 steel post').length,0);assert.equal(search.searchCatalog(products,'4x4 cedar post')[0].product.productCode,'4408CED');
  assert.equal(search.searchCatalog(products,'4x4 solar post cap')[0].product.productCode,'CAP');
 });
+
+test('unqualified dimensional lumber keeps distinct material choices and starts with framing, not treated',()=>{
+ const products=[{productId:'6706',productCode:'2408TL',title:'2 X 4 - 08 #2 Treated',category:'Lumber > Treated'},{productId:'6698',productCode:'24082YPL',title:'2 X 4 - 08 #2 Yellow Pine (Stud GR)',category:'Lumber > Yellow Pine'},{productId:'6703',productCode:'2408CL',title:'2 X 4 - 08 Cedar',category:'Lumber > Cedar'}];
+ const ranked=search.searchCatalog(products,'2x4x8 lumber',8);for(const query of ['2x4x8 lumber','I need 2x4x8 lumber','Can you find 2x4x8 lumber','2 x 4 x 8']){const r=search.formatSearchResponse(query,ranked);assert.equal(r.needsClarification,true);assert.equal(r.clarificationKind,'lumber_material');assert.equal(r.results.length,3);assert.equal(r.results[0].productCode,'24082YPL');assert.match(r.answer,/Which material/);}
+ const treated=search.formatSearchResponse('2x4x8 treated',search.searchCatalog(products,'2x4x8 treated'));assert.notEqual(treated.clarificationKind,'lumber_material');assert.equal(treated.results[0].productCode,'2408TL');
+});
+test('public product matching accepts only the native store and exact Wix origins, with no credentials',()=>{
+ for(const origin of ['https://www.woodsonlumber.com','https://woodsonlumber.com','https://webtrack.woodsonlumber.com']){const headers={};search.setCorsHeaders({headers:{origin}},{setHeader:(k,v)=>headers[k]=v});assert.equal(headers['Access-Control-Allow-Origin'],origin);assert.equal(headers['Access-Control-Allow-Credentials'],undefined);}
+ const headers={};search.setCorsHeaders({headers:{origin:'https://www.woodsonlumber.com.evil.test'}},{setHeader:(k,v)=>headers[k]=v});assert.equal(headers['Access-Control-Allow-Origin'],undefined);
+});

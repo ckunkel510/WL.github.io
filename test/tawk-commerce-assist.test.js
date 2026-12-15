@@ -8,7 +8,7 @@ const assist = require(path.join(root, "tawk-commerce-assist.js"));
 
 test("header loads the tawk commerce bridge from the Woodson-hosted runtime", () => {
   const header = fs.readFileSync(path.join(root, "headermodern.js"), "utf8");
-  assert.match(header, /WL\.github\.io\/wl-cart-chat\.js\?v=20261214-cart-helper-12/);
+  assert.match(header, /WL\.github\.io\/wl-cart-chat\.js\?v=20261215-cart-helper-13/);
   assert.match(header, /data-wl-tawk-commerce-assist/);
 });
 
@@ -72,7 +72,9 @@ test("writes current page attributes when tawk is ready", () => {
   assert.equal(synced, true);
   assert.deepEqual(received, {
     "current-page-url": "https://webtrack.woodsonlumber.com/ShoppingCart.aspx",
-    "current-page-title": "Shopping Cart"
+    "current-page-title": "Shopping Cart",
+    "current-product-id": "",
+    "current-product-name": ""
   });
 });
 

@@ -1,6 +1,13 @@
 (function () {
   "use strict";
 
+  // Wix chat shares the public shopping callbacks. Native cart/session work
+  // stays on WebTrack after a bounded first-party navigation handoff.
+  if(window.top===window && ['https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(window.location?.origin) &&
+      !window.WLTawkCommerceAssist && !document.querySelector('script[data-wl-chat-runtime]')){
+    var chatScript=document.createElement('script');chatScript.src='https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261215-cart-helper-13';chatScript.async=true;chatScript.setAttribute('data-wl-chat-runtime','true');document.head.appendChild(chatScript);
+  }
+
   if (window.customElements && window.customElements.get("woodson-unified-header")) return;
 
   var scriptUrl = document.currentScript && document.currentScript.src
