@@ -43,7 +43,7 @@ test('Wix shopping list resolves public IDs and carries quantities without free-
  const f=wix();await f.win.Tawk_API.onChatMessageVisitor('5 x SKU 2408TL\n2 x SKU 2408TL');const payload=bridge.decode(new URL(f.moves[0]).hash);assert.equal(payload.kind,'list');assert.deepEqual(payload.rows.map(r=>r.quantity),['5','2']);assert.doesNotMatch(decodeURIComponent(f.moves[0]),/query|message|title|price/);
 });
 test('Wix header loads the bridge without changing unrelated Wix page code or enabling the private pilot',()=>{
- const header=fs.readFileSync(require.resolve('../woodson-unified-header.js'),'utf8');assert.match(header,/data-wl-chat-runtime/);assert.match(header,/wl-cart-chat\.js\?v=20261215-cart-helper-16/);const before=header.slice(0,header.indexOf('var scriptUrl'));assert.doesNotMatch(before,/StorefrontBridge|postMessage|fetch\(/);
+ const header=fs.readFileSync(require.resolve('../woodson-unified-header.js'),'utf8');assert.match(header,/data-wl-chat-runtime/);assert.match(header,/wl-cart-chat\.js\?v=20261215-cart-helper-17/);const before=header.slice(0,header.indexOf('var scriptUrl'));assert.doesNotMatch(before,/StorefrontBridge|postMessage|fetch\(/);
  const calls=[];chat.syncTawkPageContext({setAttributes:v=>calls.push(v)},{location:{href:'https://www.woodsonlumber.com/?customer=private#anything'}},{title:'Woodson'});assert.equal(calls[0]['current-page-url'],'https://www.woodsonlumber.com/');assert.equal(calls[0]['current-product-id'],'');
 });
 

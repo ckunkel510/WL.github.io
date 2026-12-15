@@ -26,7 +26,7 @@
   var ADDRESS_MANAGER_URL = "https://ckunkel510.github.io/WL.github.io/AddressManagement.js?v=20260707-2";
   var CONTACT_MANAGER_URL = "https://ckunkel510.github.io/WL.github.io/ContactManagement.js?v=20260707-3";
   var EMPLOYEE_CUSTOMER_URL = "https://ckunkel510.github.io/WL.github.io/EmployeeCustomerPanel.js?v=20261113-customer-drawer-1";
-  var TAWK_COMMERCE_ASSIST_URL = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261215-cart-helper-13";
+  var TAWK_COMMERCE_ASSIST_URL = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261215-cart-helper-17";
   var QUAGGA_URL = "https://unpkg.com/quagga@0.12.1/dist/quagga.min.js";
   var DEPARTMENT_CACHE_KEY = "wl_header_departments_v1";
   var STORE_NAMES = ["Brenham", "Bryan", "Caldwell", "Lexington", "Groesbeck", "Mexia", "Buffalo"];
@@ -985,11 +985,11 @@
         gap: 7px;
         min-height: 38px;
         margin-right: auto;
-        padding: 7px 10px;
-        border: 0;
-        border-radius: 5px;
-        background: transparent;
-        color: #fff;
+        padding: 6px 10px;
+        border: 2px solid #f4c400;
+        border-radius: 6px;
+        background: #fff;
+        color: #65051d;
         font: 700 12px/1.2 Arial, Helvetica, sans-serif;
         white-space: nowrap;
         cursor: pointer;
@@ -997,7 +997,7 @@
 
       .sticky-header .wl-chat-launcher[hidden] { display: none !important; }
       .sticky-header .wl-chat-launcher svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-      .sticky-header .wl-chat-launcher:hover { background: rgba(255,255,255,.12); }
+      .sticky-header .wl-chat-launcher:hover { background: #fff7ce; }
       .sticky-header .wl-chat-launcher:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
       .sticky-header .wl-chat-launcher .wl-chat-short { display: none; }
 
@@ -3267,7 +3267,7 @@
       button.hidden = true; // Keep the native widget until its API is ready.
       button.setAttribute("aria-label", "Chat with Woodson");
       button.setAttribute("aria-expanded", "false");
-      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-6a8 8 0 1 1 18-4Z"/></svg><span class="wl-chat-long" aria-hidden="true">Chat with Woodson</span><span class="wl-chat-short" aria-hidden="true">Chat</span>';
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-6a8 8 0 1 1 18-4Z"/></svg><span class="wl-chat-long" aria-hidden="true">Chat &amp; product help</span><span class="wl-chat-short" aria-hidden="true">Chat &amp; shop</span>';
       button.addEventListener("click", function () {
         var current = window.Tawk_API;
         if (!current || typeof current.showWidget !== "function" || typeof current.maximize !== "function") return;
