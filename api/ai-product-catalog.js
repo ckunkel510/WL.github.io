@@ -1,5 +1,7 @@
 "use strict";
 
+const { customerText } = require('../lib/customer-product-data');
+
 let Redis = null;
 try {
   ({ Redis } = require("@upstash/redis"));
@@ -51,15 +53,15 @@ function normalizeAiProduct(input) {
   return {
     productId,
     productCode: cleanText(source.productCode || source.code, 80).toUpperCase(),
-    title: cleanText(source.title || source.name, 180),
-    description: cleanText(source.description, 700),
-    brand: cleanText(source.brand, 100),
+    title: customerText(source.title || source.name, 180),
+    description: customerText(source.description, 700),
+    brand: customerText(source.brand, 100),
     price: finitePositive(source.price),
     salePrice: finitePositive(source.salePrice),
     availability: cleanText(source.availability, 40).toLowerCase(),
     productUrl: cleanText(source.productUrl || source.link, 500),
     imageUrl: cleanText(source.imageUrl || source.imageLink, 500),
-    category: cleanText(source.category || source.productType, 260),
+    category: customerText(source.category || source.productType, 260),
     gtin: cleanText(source.gtin, 32),
     mpn: cleanText(source.mpn, 100),
     updatedAt: cleanText(source.updatedAt, 40)

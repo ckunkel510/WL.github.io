@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-8";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-9";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -944,6 +944,7 @@
     chainCallback(tawk, "onChatMessageAgent", async function (payload) {
       var products = productLinksFromMessage(payload);
       var helper = await loadCartHelper(win, doc);
+      if(products.length && helper?.rememberProducts)helper.rememberProducts(products);
       var intent = takeFreshIntent(win);
       if (helper && !intent && (helper.isOpen() || helper.hasPendingReview?.())) {clearProductPreview(doc);return;}
       // Cart changes use native price/unit review, never a separate feed-price card.
@@ -954,7 +955,8 @@
       }
       if (products.length === 1) {
         rememberProduct(win, products[0]);
-        loadProductPreview(win, doc, products[0]);
+        if(helper?.showProducts)clearProductPreview(doc);
+        else loadProductPreview(win, doc, products[0]);
       } else if (products.length > 1) {
         clearProductPreview(doc);
         safeStorage(win, LAST_PRODUCT_KEY, "remove");

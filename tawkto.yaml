@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Woodson Customer-Safe Product and Shipping Tools
-  version: 12.1.0
+  version: 12.2.0
   description: Search the current Woodson Lumber & Hardware online catalog, browse verified WebTrack product groups, and check UPS shipping for one exact product. This API exposes customer-facing data only and never exposes cost, margin, markup, profit, supplier, vendor, package dimensions, or advertising-economics data.
 
 servers:
@@ -13,7 +13,11 @@ paths:
       operationId: searchProducts
       summary: Search Woodson's current customer-safe product catalog
       description: >
-        Use this tool before answering any product question, product-like phrase,
+        Actual pasted shopping lists of up to ten lines use the WebTrack visual list helper.
+        Acknowledge the on-page matching progress without running this tool for every line.
+        The customer selects uncertain matches and confirms the native list review.
+
+        Use this tool before answering any single-product question, product-like phrase,
         or request to browse a product group or department, except a shipping or
         rate question that already includes an exact product code or SKU, quantity,
         and destination ZIP. For that complete shipping request, call
@@ -48,7 +52,13 @@ paths:
         to look for the Woodson cart confirmation on the page. Never say an item was added
         unless that on-page confirmation appears.
 
-        If hasResults=true, use answer as the verified product summary. For a
+        Prices are public catalog references only (priceBasis=public_catalog and
+        customerPriceVerified=false). Never quote numeric product prices in chat or
+        treat them as account pricing. The View products and my prices option opens
+        native website-session price cards. Do not send account prices or baskets to AI.
+
+        If hasResults=true, use answer for verified identity and facts, omitting numeric
+        product prices from the chat reply. Include [option] View products and my prices. For a
         product-information question, answer directly from the returned description,
         features and named specifications, preserving their exact meaning and units.
         Do not add unreturned
