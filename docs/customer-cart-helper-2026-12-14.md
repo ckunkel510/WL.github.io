@@ -111,3 +111,5 @@ Validation:110 focused checks pass. Full1,280tests/1,277pass with the same three
 Wix startup follow-up: Tawk captures API callbacks during its own startup. For an already initialized widget, the Wix bridge listens to the corresponding DOM events emitted by the current Tawk widget; earlier loading still uses API callbacks. Only one transport is selected per page, preventing duplicate handling. No cart mutation or payment behavior changes.
 
 Wix event transport is now selected whenever DOM events are available, including early startup before Wix can replace the API object. Grounded agent and system replies share the same strict URL parser and navigation guard. DOM diagnostics expose only bridge version and transport, never chat text or account data.
+
+Product handoffs now enter the first verified ProductDetail.aspx page, including comparisons. The bare native Products.aspx page normalizes its URL during startup and lost the first handoff in live testing. All candidate IDs remain in the validated fragment; the destination still opens the same comparison helper without adding anything.
