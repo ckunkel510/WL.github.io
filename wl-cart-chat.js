@@ -24,7 +24,7 @@
 
   var VERSION = "2.0.1";
   var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261215-cart-helper-13";
-  var SHOPPING_BRIDGE_URL = "https://ckunkel510.github.io/WL.github.io/ChatStoreBridge.js?v=20261215-1";
+  var SHOPPING_BRIDGE_URL = "https://ckunkel510.github.io/WL.github.io/ChatStoreBridge.js?v=20261215-2";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
