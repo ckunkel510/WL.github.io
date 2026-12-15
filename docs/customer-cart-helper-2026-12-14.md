@@ -85,3 +85,6 @@ Final local verification:84 focused checks passed; full1260/1257pass with the sa
 ## Chat price source correction
 
 A live photo/price follow-up test showed the AI could still quote a public catalog price despite the no-price instruction, while the visual card correctly displayed the native signed-in price. Ordinary chat search and both action responses now omit numeric catalog price/sale-price fields and amounts in generated answer lines, explicitly requiring website-session pricing. The separate storefront serializer and marketing candidates keep their existing public catalog behavior. Verified photo URLs stay structured for the local visual view, without adding image-file links to the chat answer. Native pricing, confirmation and cart mutations remain unchanged.
+
+
+A final live timing test found a local photo/price card could reopen after Back to chat when the AI later repeated its product URL. The callback now records locally handled visitor turns and suppresses redundant automatic opening for those turns. A newly named product still opens normally. This does not change manual View product details, native pricing, cart review or mutations. Cachekey20261214-cart-helper-11.
