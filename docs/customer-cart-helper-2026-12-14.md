@@ -88,3 +88,12 @@ A live photo/price follow-up test showed the AI could still quote a public catal
 
 
 A final live timing test found a local photo/price card could reopen after Back to chat when the AI later repeated its product URL. The callback now records locally handled visitor turns and suppresses redundant automatic opening for those turns. A newly named product still opens normally. This does not change manual View product details, native pricing, cart review or mutations. Cachekey20261214-cart-helper-11.
+
+
+## Direct product-card add and automatic category browsing
+
+The user explicitly requested removing the second review after entering quantity in the visual product popup. The card now offers Add to cart: that deliberate click performs the native add and shows verified success. Native quotes are bound to the shown product, account/store identity, price, unit and a short expiry. A one-use quote is consumed before the add; changed price/account/store, invalid quantity, concurrent actions and uncertain sends stop without replay. Existing native form, locks and whole-basket verification remain authoritative. A confirmed result updates the visible cart line-count badge. Chat-requested edits and batch lists retain their existing confirmation. Payment, terms and order submission remain customer-only.
+
+One grounded product-group result opens the actual native category page automatically with a persistent Return to chat control. Same-origin category URLs and supported query fields are validated; ambiguous groups stay in chat for customer choice. Pending cart/list reviews block automatic navigation. Old single-product context is cleared before category navigation. The return control survives category navigation, hides while chat/product helper is open and preserves the Tawk conversation. Cachekey20261214-cart-helper-12; tool schema12.5.
+
+Validation:93focusedchecks passed; full1,269tests/1,266pass with the same3pre-existing failures. Phone390px native-shaped fixture added quantity5 with exactly one button click/one POST and preserved the original line. At820px, a changed native price blocked the next add without another POST. Group URL allowlist, single/ambiguous/pending navigation, Return to chat restore/hiding, one-use quotes, expiry, account/store/price/unit changes, double-click and uncertain-response regressions passed. Live verification follows deployment.

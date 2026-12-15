@@ -587,7 +587,7 @@ function formatGroupResponse(query, groups) {
     groupUrl: group.groupUrl
   }));
   const answer = results.length === 1
-    ? `Browse Woodson Lumber's ${results[0].groupName} selection:\n[Open ${results[0].groupName}](${results[0].groupUrl})`
+    ? `Opening Woodson Lumber's ${results[0].groupName} selection. Use Return to chat to continue the conversation.\n[Open ${results[0].groupName}](${results[0].groupUrl})`
     : [
         "Here are the closest Woodson Lumber product groups:",
         ...results.map((group, index) => `${index + 1}. [${group.parentGroup ? `${group.parentGroup} — ` : ""}${group.groupName}](${group.groupUrl})`)

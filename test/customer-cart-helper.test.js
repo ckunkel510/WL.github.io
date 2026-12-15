@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-11$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-12$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -240,7 +240,7 @@ function reviewSurface() {
  function all(node){return [node,...node.children.flatMap(all)];}doc.getElementById=id=>[...all(doc.body),...all(doc.head)].find(n=>n.id===id)||null;
  const calls={reviews:[],posts:0,price:769,maximizedHooks:0,publicReads:0,quoteReads:0};let chatOpened=false;
  const win={document:doc,location:{pathname:'/Products.aspx'},sessionStorage:storage(),AbortController,setTimeout,clearTimeout,async fetch(url,opts){calls.publicReads++;const pid=JSON.parse(opts.body).query;return {ok:true,json:async()=>({results:[{productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid='+pid,productCode:'1441328',title:'Native test item',imageUrl:'https://images-woodsonlumber.sirv.com/test.jpg',description:'Verified hardwood handle',features:['Steel bristles'],specifications:[{name:'Handle material',value:'Wood'}],price:'$99.99',cost:88.88}]})};},Tawk_API:{isChatMaximized:()=>chatOpened,onChatMaximized(){calls.maximizedHooks++;},minimize(){chatOpened=false;this.onChatMinimized?.();},maximize(){chatOpened=true;this.onChatMaximized?.();}}};
- const adapter={async quoteProducts(refs){calls.quoteReads++;if(calls.waitQuote)await calls.waitQuote();if(calls.quoteError)throw Error('native_unavailable');return refs.map(r=>({pid:r.pid,product:{pid:r.pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea',priceLabel:'Your signed-in website price'}}));},async review(action,pid,quantity){calls.reviews.push({action,pid,quantity});return {id:'review'+calls.reviews.length,product:{pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea'},quantity,oldQuantity:0};},async confirm(){calls.posts++;return {confirmed:true};},async inspect(){return [];}};
+ const adapter={async addQuoted(id,amount){if(calls.waitDirect)await calls.waitDirect;calls.posts++;calls.directAdds=(calls.directAdds||[]).concat({id,amount});return {confirmed:true};},async quoteProducts(refs){calls.quoteReads++;if(calls.waitQuote)await calls.waitQuote();if(calls.quoteError)throw Error('native_unavailable');return refs.map(r=>({pid:r.pid,quoteId:'quoted-'+r.pid,product:{pid:r.pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea',priceLabel:'Your signed-in website price'}}));},async review(action,pid,quantity){calls.reviews.push({action,pid,quantity});return {id:'review'+calls.reviews.length,product:{pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea'},quantity,oldQuantity:0};},async confirm(){calls.posts++;return {confirmed:true};},async inspect(){return [];}};
  const client=api.createClient(win,doc,adapter);return {client,win,doc,calls,button:label=>all(doc.body).find(n=>n.tagName==='button'&&n.textContent===label),texts:()=>all(doc.body).map(n=>n.textContent).join(' ')};
 }
 test('Back to chat preserves a reopenable request, refreshes its native price and never submits until a new confirmation',async()=>{
@@ -310,7 +310,7 @@ test('read-only visual product quotes use the website price and do not emit acco
 test('informational visual card shows the native price, photo and published facts without an add or cart POST',async()=>{
  const f=reviewSurface();f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts({automatic:true});
  assert.match(f.texts(),/Verified hardwood handle/);assert.match(f.texts(),/Steel bristles/);assert.match(f.texts(),/Specifications for SKU 1441328/);assert.match(f.texts(),/Handle material/);assert.match(f.texts(),/\$7.69/);assert.doesNotMatch(f.texts(),/99\.99|88\.88/);assert.equal(f.calls.reviews.length,0);assert.equal(f.calls.posts,0);assert.ok(f.button('Back to chat'));
- await f.button('Review add 1441328').click();assert.equal(f.calls.reviews.length,1);assert.equal(f.calls.posts,0);assert.ok(f.button('Confirm add'));
+ await f.button('Add to cart').click();assert.equal(f.calls.reviews.length,0);assert.equal(f.calls.posts,1);assert.equal(f.button('Confirm add'),undefined);assert.match(f.texts(),/Added 1 ea/);
 });
 test('generic picture and price follow-ups use fresh remembered public products and never select a new named product',async()=>{
  for(const s of ['Yes that’s it can you show me a picture','How much are they','Yep that’s it how much are they?','Can you show me a picture?','What is my price?'])assert.equal(api.browseFollowup(s),true,s);
@@ -324,7 +324,7 @@ test('returning to chat cancels a late visual render and an automatic product re
  f.calls.waitQuote=null;await f.client.reviewAdd({pid:'3890'},5,'1441328');assert.equal(await f.client.showProducts({automatic:true}),false);assert.ok(f.button('Confirm add'));assert.equal(f.calls.reviews[0].quantity,5);assert.equal(f.calls.posts,0);
 });
 test('unavailable native price still shows public product information without inventing a price or enabling add',async()=>{
- const f=reviewSurface();f.calls.quoteError=true;f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();assert.match(f.texts(),/Verified hardwood handle/);assert.match(f.texts(),/website price could not be verified/);assert.doesNotMatch(f.texts(),/99\.99|88\.88/);assert.equal(f.button('Review add 1441328'),undefined);assert.equal(f.calls.posts,0);
+ const f=reviewSurface();f.calls.quoteError=true;f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();assert.match(f.texts(),/Verified hardwood handle/);assert.match(f.texts(),/website price could not be verified/);assert.doesNotMatch(f.texts(),/99\.99|88\.88/);assert.equal(f.button('Add to cart'),undefined);assert.equal(f.calls.posts,0);
 });
 test('grounded agent product answers open automatic visual review once and preserve displayed choice order',async()=>{
  const chat=require('../wl-cart-chat'),views=[],remembered=[];let open=false;
@@ -346,4 +346,43 @@ test('a locally handled message cannot be reopened by its delayed agent reply af
  open=false;await win.Tawk_API.onChatMessageVisitor('How much are they?');assert.equal(localViews,1);open=false;
  await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views,1);assert.equal(open,false);
  await win.Tawk_API.onChatMessageVisitor('Find an M18 drill');await win.Tawk_API.onChatMessageAgent('https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283');assert.equal(views,2);assert.equal(open,true);
+});
+
+
+test('the displayed product card adds the chosen quantity with one deliberate click and consumes its quote once',async()=>{
+ const f=fixture();const rows=await f.api.quoteProducts([{pid:'3890',code:'1441328'}]);assert.equal(f.model.posts,0);assert.ok(rows[0].quoteId);
+ const result=await f.api.addQuoted(rows[0].quoteId,5);assert.equal(result.confirmed,true);assert.equal(result.cartLineCount,2);assert.equal(f.model.posts,1);assert.equal(f.model.items.find(i=>i.pid==='3890').quantity,5);assert.equal(f.model.items[0].quantity,4);
+ await assert.rejects(f.api.addQuoted(rows[0].quoteId,5),/quote_expired/);assert.equal(f.model.posts,1);
+});
+test('direct add refuses changed displayed price, account, store, expired views and invalid units before any POST',async()=>{
+ for(const change of [f=>f.model.price='$8.00',f=>f.model.user='other-test',f=>f.model.branch='4',f=>f.model.code='DIFFERENT',f=>f.model.unit='ft']){
+  const f=fixture(),q=(await f.api.quoteProducts([{pid:'3890'}]))[0];change(f);await assert.rejects(f.api.addQuoted(q.quoteId,5),/price_changed|session_changed/);assert.equal(f.model.posts,0);
+ }
+ const f=fixture(),q=(await f.api.quoteProducts([{pid:'3890'}]))[0];for(const n of [0,-1,1.5,1001])await assert.rejects(f.api.addQuoted(q.quoteId,n),/quantity_invalid/);assert.equal(f.model.posts,0);
+ const now=Date.now;try{Date.now=()=>now()+120001;await assert.rejects(f.api.addQuoted(q.quoteId,1),/quote_expired/);}finally{Date.now=now;}assert.equal(f.model.posts,0);
+});
+test('a direct add that loses its response stops without replaying the add',async()=>{
+ const f=fixture({timeoutAfterPost:true}),q=(await f.api.quoteProducts([{pid:'3890'}]))[0];await assert.rejects(f.api.addQuoted(q.quoteId,5));assert.equal(f.model.posts,1);await assert.rejects(f.api.addQuoted(q.quoteId,5),/quote_expired/);assert.equal(f.model.posts,1);assert.ok(f.local.getItem('wl_customer_cart_pending_v1'));
+});
+
+test('one verified product group opens automatically once while ambiguous groups and pending cart reviews remain in chat',async()=>{
+ const chat=require('../wl-cart-chat'),moves=[],remembered=[];let pending=false;
+ const helper={handleMessage:()=>false,isOpen:()=>false,hasPendingReview:()=>pending,rememberProducts:r=>remembered.push(r)};
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx',assign:u=>moves.push(u)},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:{client:helper},Tawk_API:{}};win.top=win;
+ chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});
+ const group='https://webtrack.woodsonlumber.com/Products.aspx?pl1=24&pg=24&sort=StockClassSort&direction=asc';
+ await win.Tawk_API.onChatMessageVisitor('Show me plumbing product groups');await win.Tawk_API.onChatMessageAgent(group);assert.deepEqual(moves,[group]);assert.deepEqual(remembered.at(-1),[]);assert.equal(JSON.parse(win.sessionStorage.getItem('wl_tawk_group_browse_v1')).url,group);
+ await win.Tawk_API.onChatMessageAgent(group);assert.equal(moves.length,1);
+ await win.Tawk_API.onChatMessageVisitor('Show categories');await win.Tawk_API.onChatMessageAgent(group+' https://webtrack.woodsonlumber.com/Products.aspx?pl1=26&pg=26');assert.equal(moves.length,1);
+ pending=true;await win.Tawk_API.onChatMessageVisitor('Find plumbing');await win.Tawk_API.onChatMessageAgent(group);assert.equal(moves.length,1);
+});
+test('category browsing restores a Return to chat control across navigation and hides it when chat is open',()=>{
+ const chat=require('../wl-cart-chat');class Node{constructor(){this.children=[];this.attrs={};this.listeners={};}appendChild(e){this.children.push(e);}setAttribute(k,v){this.attrs[k]=v;}removeAttribute(k){delete this.attrs[k];}addEventListener(k,f){this.listeners[k]=f;}}
+ const doc={body:new Node(),head:new Node(),createElement:()=>new Node()},session=storage();let opened=false;
+ const tawk={isChatMaximized:()=>opened,maximize(){opened=true;this.onChatMaximized?.();},minimize(){opened=false;this.onChatMinimized?.();}};
+ const win={sessionStorage:session,location:{pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx?pl1=24&pg=24&sort=StockClassSort&direction=asc',assign(){throw Error('Already at group; do not reload');}}};
+ session.setItem('wl_tawk_group_browse_v1',JSON.stringify({url:win.location.href,at:Date.now()}));const group=chat.groupBrowseReturn(win,doc,tawk);assert.equal(doc.body.children.length,1);const dock=doc.body.children[0];assert.equal(dock.hidden,false);assert.equal(dock.children[1].textContent,'Return to chat');dock.children[1].listeners.click();assert.equal(opened,true);assert.equal(dock.hidden,true);tawk.minimize();assert.equal(dock.hidden,false);assert.equal(group.open(chat.safeGroupUrl(win.location.href),0),true);
+});
+test('double-clicking the product Add to cart button cannot send a second mutation',async()=>{
+ const f=reviewSurface();let finish;f.calls.waitDirect=new Promise(r=>{finish=r;});f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();const add=f.button('Add to cart');const first=add.click();await add.click();finish();await first;assert.equal(f.calls.posts,1);assert.equal(f.button('Confirm add'),undefined);
 });

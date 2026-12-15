@@ -23,12 +23,13 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-11";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-12";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
   var LAST_PRODUCT_KEY = "wl_tawk_last_product_v1";
   var PUBLIC_PRODUCT_KEY = "wl_tawk_public_product_v1";
+  var GROUP_BROWSE_KEY = "wl_tawk_group_browse_v1";
   var INTENT_MAX_AGE_MS = 3 * 60 * 1000;
   var LAST_PRODUCT_MAX_AGE_MS = 15 * 60 * 1000;
   var ACTION_DEDUP_MS = 30 * 1000;
@@ -234,6 +235,52 @@
     });
 
     return orderedProducts;
+  }
+
+  function safeGroupUrl(value) {
+    try{
+      var u=new URL(String(value || '').replace(/&amp;/gi,'&'),WEBTRACK_ORIGIN);
+      if(u.origin!==WEBTRACK_ORIGIN || u.username || u.password || u.hash || u.pathname.toLowerCase()!=='/products.aspx')return null;
+      var ids=['pl1','pg'];
+      if(ids.some(function(k){return u.searchParams.getAll(k).length!==1 || !/^(?:[1-9]\d{0,8}|-999999)$/.test(u.searchParams.get(k));}))return null;
+      if(Array.from(u.searchParams.keys()).some(function(k){return !['pl1','pg','sort','direction'].includes(k) || u.searchParams.getAll(k).length!==1;}))return null;
+      if(u.searchParams.has('sort') && u.searchParams.get('sort')!=='StockClassSort')return null;
+      if(u.searchParams.has('direction') && u.searchParams.get('direction')!=='asc')return null;
+      return {pg:u.searchParams.get('pg'),url:WEBTRACK_ORIGIN+'/Products.aspx?pl1='+u.searchParams.get('pl1')+'&pg='+u.searchParams.get('pg')+'&sort=StockClassSort&direction=asc'};
+    }catch(_){return null;}
+  }
+  function groupLinksFromMessage(value) {
+    var content=messageText(value),candidates=content.match(/https?:\/\/[^)\]\s<>"']+\/Products\.aspx\?[^)\]\s<>"']+/gi) || [];
+    var relative=/(?:^|[\s(\["'])(\/Products\.aspx\?[^)\]\s<>"']+)/gi,match;
+    while((match=relative.exec(content)))candidates.push(match[1]);
+    var seen=new Set();return candidates.map(function(s){return safeGroupUrl(s.replace(/[.,;:!?]+$/,''));}).filter(function(g){if(!g || seen.has(g.url))return false;seen.add(g.url);return true;});
+  }
+  function groupBrowseReturn(win,doc,tawk) {
+    var dock=null;
+    function record(){try{var r=JSON.parse(win.sessionStorage.getItem(GROUP_BROWSE_KEY) || 'null');return r && safeGroupUrl(r.url) && Date.now()-r.at>=0 && Date.now()-r.at<1800000?r:null;}catch(_){return null;}}
+    function sync(){
+      var r=record();if(!r || !/^\/(?:Products|ProductDetail)\.aspx$/i.test(win.location.pathname || '') || !doc.body)return;
+      if(!dock){
+        var style=doc.createElement('style');style.textContent='#wl-chat-group-return{position:fixed;left:16px;bottom:max(18px,env(safe-area-inset-bottom));z-index:2147483001;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:12px 14px;border:1px solid #cebcc1;border-radius:14px;background:#fff;color:#65051d;box-shadow:0 6px 24px #0003;font:14px/1.35 system-ui}#wl-chat-group-return[hidden]{display:none}#wl-chat-group-return button{min-height:44px;padding:10px 14px;border:0;border-radius:8px;background:#65051d;color:white;font:600 14px system-ui;cursor:pointer}body[data-wl-group-browsing] #wl-cart-review-launcher{bottom:100px}';doc.head.appendChild(style);
+        dock=doc.createElement('aside');dock.id='wl-chat-group-return';dock.setAttribute('aria-label','Product group browsing');
+        var label=doc.createElement('span');label.textContent='Product group opened';dock.appendChild(label);
+        var back=doc.createElement('button');back.type='button';back.textContent='Return to chat';back.addEventListener('click',function(){try{tawk.maximize?.();}catch(_){}sync();});dock.appendChild(back);doc.body.appendChild(dock);
+      }
+      var helper=win.WLCustomerCartHelper?.client,chatOpen=false;try{chatOpen=!!tawk.isChatMaximized?.();}catch(_){}
+      dock.hidden=chatOpen || !!helper?.isOpen();
+      if(dock.hidden)doc.body.removeAttribute('data-wl-group-browsing');else doc.body.setAttribute('data-wl-group-browsing','');
+    }
+    function open(group,sequence){
+      if(!group || !/^\/(?:Default|Products|ProductDetail)\.aspx$/i.test(win.location.pathname || ''))return false;
+      var previous=record(),current=safeGroupUrl(win.location.href);
+      if(sequence===0 && previous?.url===group.url){sync();return true;}
+      try{win.sessionStorage.setItem(GROUP_BROWSE_KEY,JSON.stringify({url:group.url,at:Date.now()}));}catch(_){return false;}
+      try{tawk.minimize?.();}catch(_){}
+      if(current?.url===group.url){sync();return true;}
+      win.location.assign(group.url);return true;
+    }
+    chainCallback(tawk,'onLoad',sync);chainCallback(tawk,'onChatMaximized',sync);chainCallback(tawk,'onChatMinimized',sync);sync();
+    return {open:open,sync:sync};
   }
 
   function extractPostbackTarget(href) {
@@ -868,7 +915,8 @@
     win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__ = true;
 
     var tawk = win.Tawk_API = win.Tawk_API || {};
-    var visitorSequence = 0, localMessageSequence=0, lastAutoBrowse='';
+    var visitorSequence = 0, localMessageSequence=0, lastAutoBrowse='', lastAutoGroup='';
+    var groupBrowse=groupBrowseReturn(win,doc,tawk);
     var syncPageContext = function () {
       syncTawkPageContext(tawk, win, doc);
     };
@@ -943,10 +991,15 @@
     chainCallback(tawk, "onChatMessageAgent", async function (payload) {
       var responseSequence=visitorSequence;
       var products = productLinksFromMessage(payload);
+      var groups = groupLinksFromMessage(payload);
       var helper = await loadCartHelper(win, doc);
       if(products.length && helper?.rememberProducts)helper.rememberProducts(products);
       var intent = takeFreshIntent(win);
       if (helper && !intent && (helper.isOpen() || helper.hasPendingReview?.())) {clearProductPreview(doc);return;}
+      if(!products.length && groups.length===1 && (!intent || intent.action==='view_product') && localMessageSequence!==responseSequence && !helper?.isOpen() && !helper?.hasPendingReview?.()){
+        var groupKey=responseSequence+':'+groups[0].url;
+        if(lastAutoGroup!==groupKey){lastAutoGroup=groupKey;clearProductPreview(doc);helper?.rememberProducts?.([]);safeStorage(win,LAST_PRODUCT_KEY,'remove');try{win.localStorage.removeItem(PUBLIC_PRODUCT_KEY);}catch(_){}groupBrowse.open(groups[0],responseSequence);}return;
+      }
       // Cart changes use native price/unit review, never a separate feed-price card.
       if (intent && intent.action === 'add_to_cart') {
         var chosen = products.length === 1 ? products[0] : intent.useRememberedProduct ? readFreshProduct(win) : null;
@@ -1006,6 +1059,9 @@
     safeImageUrl: safeImageUrl,
     safeCurrentPageUrl: safeCurrentPageUrl,
     safeProductUrl: safeProductUrl,
+    safeGroupUrl: safeGroupUrl,
+    groupLinksFromMessage: groupLinksFromMessage,
+    groupBrowseReturn: groupBrowseReturn,
     showProductPreview: showProductPreview,
     syncTawkPageContext: syncTawkPageContext,
     init: init

@@ -8,7 +8,7 @@ const assist = require(path.join(root, "tawk-commerce-assist.js"));
 
 test("header loads the tawk commerce bridge from the Woodson-hosted runtime", () => {
   const header = fs.readFileSync(path.join(root, "headermodern.js"), "utf8");
-  assert.match(header, /WL\.github\.io\/wl-cart-chat\.js\?v=20261214-cart-helper-11/);
+  assert.match(header, /WL\.github\.io\/wl-cart-chat\.js\?v=20261214-cart-helper-12/);
   assert.match(header, /data-wl-tawk-commerce-assist/);
 });
 
@@ -386,4 +386,11 @@ test("runtime has no checkout or order-submission controls", () => {
   assert.match(runtime, /No order was placed/);
   assert.match(runtime, /WebTrack did not confirm/);
   assert.match(runtime, /Best product match/);
+});
+
+test('group callbacks accept only exact native public category URLs and preserve first appearance order',()=>{
+ const first='https://webtrack.woodsonlumber.com/Products.aspx?pl1=24&pg=24&sort=StockClassSort&direction=asc';
+ assert.deepEqual(assist.groupLinksFromMessage('Browse '+first+' and '+first),[assist.safeGroupUrl(first)]);
+ assert.equal(assist.groupLinksFromMessage('/Products.aspx?pl1=24&amp;pg=24')[0].url,first);
+ for(const url of ['https://evil.example/Products.aspx?pl1=24&pg=24',first+'&ReturnUrl=https://evil.example',first+'&pg=12',first+'#pay','https://webtrack.woodsonlumber.com:444/Products.aspx?pl1=24&pg=24','/Products.aspx?pg=24','/ShoppingCart.aspx?pl1=24&pg=24'])assert.equal(assist.safeGroupUrl(url),null,url);
 });
