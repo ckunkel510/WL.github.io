@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-5';
+  var VERSION = '20261214-cart-helper-6';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -406,7 +406,7 @@
       if(flash && Date.now()-flash<30000){surface('Cart updated');status('WebTrack confirmed the exact change. Your current cart is shown on this page.');panel.appendChild(button('Guide checkout',guide));backToChat();}
       else {var started=Number(win.sessionStorage.getItem(GUIDE));if(started && Date.now()-started<1800000 && /^\/ShoppingCart\.aspx$/i.test(win.location.pathname))guide();}
     }catch(_){}
-    return {handleMessage:handleMessage,reviewAdd:reviewAdd,guide:guide,resume:resume,isOpen:function(){return !!panel;},close:close};
+    return {handleMessage:handleMessage,reviewAdd:reviewAdd,guide:guide,resume:resume,isOpen:function(){return !!panel;},hasPendingReview:function(){return !!lastRequest;},close:close};
   }
   return {version:VERSION,boot:boot,createClient:createClient,createAdapter:createAdapter,parseIntent:parseIntent,resolveLine:resolveLine,cart:cart,product:product,postData:postData,signature:signature,expected:expected,quantity:quantity,pidOf:pidOf,stage:stage,errorText:errorText};
 });

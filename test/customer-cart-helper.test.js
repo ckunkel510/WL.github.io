@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-5$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-6$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -198,6 +198,21 @@ test('cross-tab recommendation fallback never selects a different page, listing,
  const win={...second,location:{...second.location,origin:'https://webtrack.woodsonlumber.com',pathname:'/ProductDetail.aspx'},WLCustomerCartHelper:{client:{handleMessage:()=>false,isOpen:()=>false}},Tawk_API:{},setTimeout,clearTimeout};win.top=win;
  chat.init(win,{title:'Product',body:null,querySelector:()=>null,getElementById:()=>null});
  await win.Tawk_API.onChatMessageAgent('Two options https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283 https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890');assert.equal(chat.readFreshProduct(win),null);
+});
+test('a linked agent reply cannot cover a collapsed pending review with a product-preview card',async()=>{
+ const chat=require('../wl-cart-chat');let publicCalls=0,previewRemoved=false;
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/ProductDetail.aspx',href:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283'},sessionStorage:storage(),WLCustomerCartHelper:{client:{isOpen:()=>false,hasPendingReview:()=>true}},Tawk_API:{},setTimeout,clearTimeout,async fetch(){publicCalls++;throw Error('unexpected preview lookup');}};win.top=win;
+ const doc={title:'Product',body:null,querySelector:()=>null,getElementById:id=>id==='wl-tawk-product-preview'?{parentNode:{removeChild(){previewRemoved=true;}}}:null};
+ chat.init(win,doc);await win.Tawk_API.onChatMessageAgent('Review and confirm. https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283');
+ assert.equal(publicCalls,0);assert.equal(previewRemoved,true);
+});
+test('a product preview already loading cannot appear over a later pending cart review',async()=>{
+ const chat=require('../wl-cart-chat');let pending=false,settle,appended=false;
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:storage(),WLCustomerCartHelper:{client:{isOpen:()=>false,hasPendingReview:()=>pending}},Tawk_API:{},setTimeout,clearTimeout,fetch:()=>new Promise(resolve=>{settle=resolve;})};win.top=win;
+ const doc={title:'Products',body:{appendChild(){appended=true;}},querySelector:()=>null,getElementById:()=>null,createElement:()=>({style:{},setAttribute(){},appendChild(){},addEventListener(){}})};
+ chat.init(win,doc);await win.Tawk_API.onChatMessageAgent('Drill https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283');assert.equal(typeof settle,'function');
+ pending=true;settle({ok:true,json:async()=>({results:[{productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283',title:'Drill',productCode:'2904-22',price:'$329.99',imageUrl:'https://images-woodsonlumber.sirv.com/test.jpg'}]})});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(appended,false);
 });
 function reviewSurface() {
  class Node {constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.listeners={};this.textContent='';}appendChild(n){n.parentElement=this;this.children.push(n);return n;}remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,v){this.listeners[k]=v;}focus(){}async click(){return this.listeners.click?.({});}}
