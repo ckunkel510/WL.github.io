@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261215-cart-helper-13$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261215-cart-helper-17$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
