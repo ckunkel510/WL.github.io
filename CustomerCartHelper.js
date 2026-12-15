@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-7';
+  var VERSION = '20261214-cart-helper-8';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';

@@ -43,6 +43,8 @@ function normalizeText(value) {
     .replace(/\btutle\s*box\b/gi, "turtlebox")
     .replace(/\bturtle\s+box\b/gi, "turtlebox")
     .replace(/\bturtlebox\s+speakers?\b/gi, "turtlebox")
+    .replace(/\bcaulking\b/gi, "caulk")
+    .replace(/\bcaulk\s+(?:guns?|gins?)\b/gi, "caulk gun")
     .replace(/½/g, " 1 2 ")
     .replace(/¼/g, " 1 4 ")
     .replace(/¾/g, " 3 4 ")
@@ -85,6 +87,15 @@ function normalizedTokens(value) {
 function tokenWeight(token) {
   if (/^\d+$/.test(token)) return 1.3;
   return LOW_WEIGHT_TOKENS.has(token) ? 0.25 : 1;
+}
+
+function caulkGunRequest(query) { return /\bcaulk\s+guns?\b/.test(normalizeText(query)); }
+function caulkGunProduct(product) { return /\bcaulk\b.{0,50}\bguns?\b/.test(normalizeText(`${product.title || ''} ${product.category || ''}`)); }
+function caulkGunCompatibility(query) { return caulkGunRequest(query) && /\b(?:fits?|compatible|tubes?|cartridges?)\b|\d\s*(?:fl\.?\s*)?(?:oz|ounces?|ml)\b/i.test(query); }
+function caulkGunRankingQuery(query) {
+  return String(query)
+    .replace(/\b\d+(?:\.\d+)?\s*(?:fl\.?\s*)?(?:oz|ounces?|ml)\b/gi, ' ')
+    .replace(/\b(?:also|that|this|these|those|fits?|tubes?|cartridges?|compatible|compatibility|works?|will|accepts?|takes?)\b/gi, ' ');
 }
 
 function dimensionalSignature(value) {
@@ -230,7 +241,8 @@ function prepareCatalog(products, {lazy = false} = {}) {
 }
 
 function searchCatalog(products, query, limit = 5, prepared, eligibleProduct) {
-  const normalizedQuery = normalizeText(query);
+  const gunRequest=caulkGunRequest(query);
+  const normalizedQuery = normalizeText(gunRequest ? caulkGunRankingQuery(query) : query);
   const queryTokens = tokens(normalizedQuery);
   if (!normalizedQuery || !queryTokens.length) return [];
   const compactQuery = normalizedQuery.replace(/\s+/g, "");
@@ -245,6 +257,7 @@ function searchCatalog(products, query, limit = 5, prepared, eligibleProduct) {
 
   for (const product of products) {
     if (eligibleProduct && !eligibleProduct(product)) continue;
+    if (gunRequest && !caulkGunProduct(product)) continue;
     const fields = ready?.fields.get(product) || productFields(product);
     if (brandGuard.size && !brandGuard.has(fields.brand)) continue;
     const exactIdentifier = fields.identifiers.some((value) => value.replace(/\s+/g, "") === compactQuery);
@@ -321,8 +334,10 @@ function money(value) {
 // ordinary short quantities/dimensions as native product IDs.
 function informationalIdentifier(products, query) {
   const normalized = ` ${normalizeText(query)} `;
+  const gunRequest=caulkGunRequest(query);
   const matches = [];
   for (const product of products) {
+    if (gunRequest && !caulkGunProduct(product)) continue;
     const identifier = [product.productCode, product.productId, product.gtin, product.mpn].find(value => {
       const token = normalizeText(value);
       if (!token || !normalized.includes(` ${token} `)) return false;
@@ -421,14 +436,18 @@ function formatSearchResponse(query, ranked) {
     };
   }
   const matchType = selected[0].exactIdentifier || selected[0].exactPhrase ? "exact" : "close";
+  const compatibility=caulkGunCompatibility(query);
   const answer = [
-    results.length === 1
+    compatibility ? "Here are caulk-gun options. Match the tube to the published cartridge capacity; these search results alone do not verify fit." : results.length === 1
       ? "This is the best match I found:"
       : "These are the closest matches I found, with the most relevant first:",
-    ...results.map(resultLine),
+    ...results.map((result,index) => {
+      const capacity=compatibility && (result.specifications || []).find(row=>/cartridge capacity/i.test(row.name));
+      return resultLine(result,index)+(capacity ? `\nCartridge capacity: ${capacity.value}` : '');
+    }),
     ...(results.length === 1 ? detailLines(results[0], query) : [])
   ].join("\n");
-  return { success: true, hasResults: true, matchType, query, answer, results };
+  return { success: true, hasResults: true, matchType, query, answer, results, ...(compatibility ? {compatibilityStatus:'not_verified'} : {}) };
 }
 
 function formatProductActionResponse(query, ranked, action) {
@@ -513,6 +532,7 @@ function groupRows() {
 }
 
 function searchProductGroups(query, limit = 5) {
+  if (caulkGunRequest(query) && !GROUP_INTENT.test(query)) return [];
   const normalizedQuery = normalizeText(query);
   const queryTokens = tokens(normalizedQuery);
   if (!queryTokens.length) return [];

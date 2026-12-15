@@ -12,7 +12,7 @@
   if (window.WLTawkCommerceAssist || document.querySelector("script[data-wl-chat-runtime]")) return;
 
   var script = document.createElement("script");
-  script.src = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-7";
+  script.src = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-8";
   script.async = true;
   script.setAttribute("data-wl-chat-runtime", "true");
   document.head.appendChild(script);
