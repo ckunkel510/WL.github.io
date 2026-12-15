@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Woodson Customer-Safe Product and Shipping Tools
-  version: 12.2.0
+  version: 12.3.0
   description: Search the current Woodson Lumber & Hardware online catalog, browse verified WebTrack product groups, and check UPS shipping for one exact product. This API exposes customer-facing data only and never exposes cost, margin, markup, profit, supplier, vendor, package dimensions, or advertising-economics data.
 
 servers:
@@ -54,19 +54,24 @@ paths:
 
         Prices are public catalog references only (priceBasis=public_catalog and
         customerPriceVerified=false). Never quote numeric product prices in chat or
-        treat them as account pricing. The View products and my prices option opens
-        native website-session price cards. Do not send account prices or baskets to AI.
+        treat them as account pricing. Product results automatically open the Woodson visual detail view on WebTrack.
+        The View product details option reopens photos, published facts and native website-session prices.
+        Clear photo/price follow-ups to already returned products use the local view;
+        acknowledge it without another search unless the visitor names a new product. Do not send account prices or baskets to AI.
 
         If hasResults=true, use answer for verified identity and facts, omitting numeric
-        product prices from the chat reply. Include [option] View products and my prices. For a
+        product prices from the chat reply. Include one exact verified ProductDetail URL per result for the browser callback
+        and [option] View product details. For a
         product-information question, answer directly from the returned description,
         features and named specifications, preserving their exact meaning and units.
         Do not add unreturned
         products, specifications, prices, availability claims, or assumptions.
         Prefer the one best verified product. The API returns up to three choices only
         when the request is genuinely ambiguous, ordered with the closest match first.
-        Preserve every product-image link, product-details link, and verified product-group
-        link in the answer exactly as returned.
+        Do not print image-file URLs in the chat; the visual view renders the verified
+        public images. Preserve product-details and verified product-group URLs exactly.
+        When a post request lacks length/material, ask for those details without
+        claiming the product is unavailable or substituting post caps or hardware.
         If hasResults=false for an ordinary product or cart request, reply using the
         answer field exactly and ask one concise clarifying question. Do not transfer
         the chat merely because a product was not found, an add-to-cart attempt needs

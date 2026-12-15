@@ -353,3 +353,18 @@ test("reads a large Redis catalog in bounded parallel pages", async () => {
   assert.equal(values.length, 2001);
   assert.deepEqual(values.slice(0, 2), [{ productId: "100" }, { productId: "101" }]);
 });
+
+
+test('dimensional post search excludes caps and preserves requested material and length',()=>{
+ const products=[
+  {productId:'11285',productCode:'4408TL',title:'4 X 4 - 08 Treated',category:'Lumber > Treated'},
+  {productId:'11286',productCode:'4410TL',title:'4 X 4 - 10 Treated',category:'Lumber > Treated'},
+  {productId:'11287',productCode:'4408CED',title:'4 X 4 - 08 Cedar',category:'Lumber > Cedar'},
+  {productId:'172154',productCode:'CAP',title:'Boston Harbor 4x4 Solar Post Cap Black 4Pk',category:'Outdoor > Lighting'}
+ ];
+ const broad=search.searchCatalog(products,'I need a 4x4 post');assert.ok(broad.length);assert.ok(broad.every(r=>r.product.productCode!=='CAP'));
+ const reply=search.formatSearchResponse('4x4 post',broad);assert.equal(reply.needsClarification,true);assert.match(reply.answer,/What length and material/);
+ const treated=search.searchCatalog(products,'4x4 treated post 8 ft');assert.equal(treated.length,1);assert.equal(treated[0].product.productCode,'4408TL');
+ assert.equal(search.searchCatalog(products,'4x4 steel post').length,0);assert.equal(search.searchCatalog(products,'4x4 cedar post')[0].product.productCode,'4408CED');
+ assert.equal(search.searchCatalog(products,'4x4 solar post cap')[0].product.productCode,'CAP');
+});

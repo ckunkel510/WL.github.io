@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-9";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-10";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -226,16 +226,14 @@
     while ((relativeMatch = relativePattern.exec(text))) {
       candidates.push(relativeMatch[1]);
     }
-    var byPid = Object.create(null);
+    var byPid = Object.create(null), orderedProducts=[];
 
     candidates.forEach(function (candidate) {
       var product = safeProductUrl(candidate.replace(/[.,;:!?]+$/, ""));
-      if (product) byPid[product.pid] = product;
+      if (product && !byPid[product.pid]) {byPid[product.pid]=product;orderedProducts.push(product);}
     });
 
-    return Object.keys(byPid).map(function (pid) {
-      return byPid[pid];
-    });
+    return orderedProducts;
   }
 
   function extractPostbackTarget(href) {
@@ -870,7 +868,7 @@
     win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__ = true;
 
     var tawk = win.Tawk_API = win.Tawk_API || {};
-    var visitorSequence = 0;
+    var visitorSequence = 0, lastAutoBrowse='';
     var syncPageContext = function () {
       syncTawkPageContext(tawk, win, doc);
     };
@@ -942,6 +940,7 @@
     });
 
     chainCallback(tawk, "onChatMessageAgent", async function (payload) {
+      var responseSequence=visitorSequence;
       var products = productLinksFromMessage(payload);
       var helper = await loadCartHelper(win, doc);
       if(products.length && helper?.rememberProducts)helper.rememberProducts(products);
@@ -961,6 +960,12 @@
         clearProductPreview(doc);
         safeStorage(win, LAST_PRODUCT_KEY, "remove");
         try { win.localStorage.removeItem(PUBLIC_PRODUCT_KEY); } catch (_) {}
+      }
+
+      if(!intent && products.length && products.length<=3 && helper?.showProducts){
+        var browseKey=responseSequence+':'+products.map(function(p){return p.pid;}).join(',');
+        if(lastAutoBrowse!==browseKey){lastAutoBrowse=browseKey;clearProductPreview(doc);await helper.showProducts({automatic:true,isCurrent:function(){return visitorSequence===responseSequence;}});}
+        return;
       }
 
       if (!intent) return;

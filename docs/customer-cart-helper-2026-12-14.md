@@ -67,3 +67,16 @@ Customer catalog storage, published description/specification enrichment and fin
 Validation so far:78 focused checks passed. The native-shaped browser fixture passed ambiguous choice, missing-item exclusion, native-price review and one-confirmation ten-item add with quantities1–10 while preserving an original basket line. Phone390px review inspected and viewport reset. Live signed-in verification follows deployment. Cache key20261214-cart-helper-9.
 
 Full validation:1254 tests,1251 passed, with the same three known baseline failures (owned BuyNow header, PDP analytics option pattern and Products smart-search version).78 focused checks passed. Source syntax and diff checks passed.
+
+
+## Automatic visual product browsing
+
+Verified product replies now open the Woodson product-detail view automatically on WebTrack, without adding anything. The view shows the photo, SKU, current website-session price, published description/features and expandable named specifications. It offers an optional native add review and Back to chat. The product body scrolls independently so the return control stays available on phones without covering other actions. Full product page remains available.
+
+Generic photo/price follow-ups to recent verified products reuse public product context and read the current native price; they do not require another product search from the browser. New named products and expired contexts cannot reuse that shortcut. Auto-open is suppressed during pending cart/list review, and returning to chat cancels late visual rendering. Product choices preserve the agent’s displayed order. No add, quantity, removal or checkout POST occurs merely by browsing.
+
+Review of the lumber tests also exposed a class mismatch: a broad dimensional post search could return a solar post cap. Dimensional post requests now filter actual posts/lumber, preserve material and length, and ask for missing length/material. Requests explicitly seeking post caps/hardware retain their own search behavior.
+
+Focused84checks passed. Full1260tests/1257passed with the same three pre-existing failures. Syntax/diff checks passed. Native-shaped phone visual verification and live checks follow the final layout adjustment. Cachekey20261214-cart-helper-10; tool schema12.3.
+
+Final local verification:84 focused checks passed; full1260/1257pass with the same3baseline failures. The phone390px and tablet820px browser fixture verified automatic image/native-price/facts/specification view, independent body scrolling with an unobstructed Back to chat footer, direct photo/price follow-ups, and optional ten-unit add review. Native POST count remained zero throughout browsing and cancelled review.
