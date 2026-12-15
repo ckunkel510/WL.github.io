@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-4';
+  var VERSION = '20261214-cart-helper-5';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -307,10 +307,17 @@
     return win.__WLCustomerCartClient=createClient(win,win.document,createAdapter(win));
   }
   function createClient(win,doc,adapter) {
-    var panel=null, activePlan=null, generation=0, locked=false, lastFocus=null, observer=null;
+    var panel=null, activePlan=null, generation=0, locked=false, lastFocus=null, observer=null, lastRequest=null, launcher=null;
     function element(tag,content) { var e=doc.createElement(tag); if(content)e.textContent=content; return e; }
     function button(label,work) { var b=element('button',label); b.type='button'; b.addEventListener('click',work); return b; }
-    function close() { if(locked)return; generation++; activePlan=null; panel?.remove(); panel=null; lastFocus?.focus?.(); }
+    function updateLauncher() { if(launcher){launcher.hidden=!!panel;launcher.textContent=lastRequest?'Review cart change':'Cart review';} }
+    function collapse() { if(locked)return false; generation++;activePlan=null;panel?.remove();panel=null;updateLauncher();lastFocus?.focus?.();return true; }
+    function close() { if(locked)return;lastRequest=null;collapse(); }
+    function resume() {
+      if(locked)return;
+      if(lastRequest && Date.now()-lastRequest.at>=0 && Date.now()-lastRequest.at<900000) return showReview(lastRequest.action,lastRequest.pid,lastRequest.amount,lastRequest.code);
+      lastRequest=null;return cartView();
+    }
     function surface(title) {
       panel?.remove(); activePlan=null; lastFocus=doc.activeElement;
       if(!doc.getElementById('wl-customer-cart-style')) {
@@ -318,14 +325,14 @@
       }
       panel=element('section'); panel.id='wl-customer-cart-helper'; panel.setAttribute('role','region'); panel.setAttribute('aria-label','Woodson cart helper');
       var heading=element('h2',title); heading.tabIndex=-1; panel.appendChild(heading);
-      var x=button('×',close); x.setAttribute('aria-label','Close cart helper'); x.dataset.close=''; panel.appendChild(x);
-      panel.addEventListener('keydown',function(e){if(e.key==='Escape')close();}); doc.body.appendChild(panel); heading.focus();
+      var x=button('×',collapse); x.setAttribute('aria-label','Hide cart helper'); x.dataset.close=''; panel.appendChild(x);
+      panel.addEventListener('keydown',function(e){if(e.key==='Escape')collapse();}); doc.body.appendChild(panel);updateLauncher();heading.focus();
       try{win.Tawk_API?.minimize?.();}catch(_){}
       return panel;
     }
     function link(label,path) { var a=element('a',label); a.href=path; panel.appendChild(a); return a; }
     function status(value,error) { var p=element('p',value); p.dataset.status='';p.setAttribute('role',error?'alert':'status');panel.appendChild(p);return p; }
-    function backToChat() { panel.appendChild(button('Back to chat',function(){close();try{win.Tawk_API?.maximize?.();}catch(_){}})); }
+    function backToChat() { panel.appendChild(button('Back to chat',function(){if(!collapse())return;try{win.Tawk_API?.maximize?.();}catch(_){}})); }
     function recoveryButton(error) {
       if((error?.code || error?.message)!=='previous_change_unconfirmed')return;
       panel.appendChild(button('Review the current cart',async function(){
@@ -343,6 +350,7 @@
     async function reviewAdd(productRef,amount,requestedCode) { return showReview('add',productRef.pid,amount,requestedCode); }
     async function showReview(action,pid,amount,requestedCode) {
       if(locked)return false;
+      lastRequest={action:action,pid:pid,amount:amount,code:requestedCode || '',at:Date.now()};
       var seq=++generation; surface('Review cart change'); status('Checking your current WebTrack cart and price…');
       try {
         var plan=await adapter.review(action,pid,amount); if(seq!==generation)return false;
@@ -355,10 +363,10 @@
         var confirm=button(action==='remove'?'Confirm removal':action==='set_quantity'?'Confirm quantity':'Confirm add',async function(){
           if(locked || activePlan!==plan)return; locked=true; confirm.disabled=true; var pending=status('Applying and verifying only this cart change…');
           try { var result=await adapter.confirm(plan.id); if(seq!==generation)return;if(!result?.confirmed)fail('previous_change_unconfirmed');
-            activePlan=null; pending.textContent='WebTrack confirmed the exact change. Other cart items and quantities were preserved.';
+            activePlan=null;lastRequest=null;pending.textContent='WebTrack confirmed the exact change. Other cart items and quantities were preserved.';
             confirm.remove(); link('View current cart','/ShoppingCart.aspx'); panel.appendChild(button('Guide checkout',guide));
             if(/^\/ShoppingCart\.aspx$/i.test(win.location.pathname) && stage(doc)==='cart') {try{win.sessionStorage.setItem(FLASH,String(Date.now()));win.location.reload();}catch(_){} }
-          } catch(e) { pending.textContent=errorText(e); pending.setAttribute('role','alert');confirm.remove();link('Open native cart','/ShoppingCart.aspx');recoveryButton(e); }
+          } catch(e) { lastRequest=null;pending.textContent=errorText(e); pending.setAttribute('role','alert');confirm.remove();link('Open native cart','/ShoppingCart.aspx');recoveryButton(e); }
           finally{locked=false;}
         }); confirm.dataset.primary='';panel.appendChild(confirm);panel.appendChild(button('Cancel',close));backToChat();return true;
       } catch(e) { if(seq!==generation)return false; surface('Cart help');status(errorText(e),true);link('Open native cart','/ShoppingCart.aspx');if(pid)link('Open product','/ProductDetail.aspx?pid='+pid);recoveryButton(e);backToChat();return false; }
@@ -375,7 +383,7 @@
       } catch(e){if(seq===generation){surface('Cart help');status(errorText(e),true);link('Open native cart','/ShoppingCart.aspx');recoveryButton(e);backToChat();}}
     }
     function guide() {
-      if(locked)return;generation++;try{win.sessionStorage.setItem(GUIDE,String(Date.now()));}catch(_){}
+      if(locked)return;lastRequest=null;generation++;try{win.sessionStorage.setItem(GUIDE,String(Date.now()));}catch(_){}
       var which=stage(doc);surface('Checkout guide');
       var messages={cart:'Review product options, selling units and quantities in your native cart. Choose Sign in or Checkout as Guest if needed, then use the native Proceed to checkout control.',details:'Choose pickup, delivery or shipping. Complete the contact, address and any requested pickup date and time in the website fields. Follow native availability and required-field messages, then use Continue.',shipping:'Review the available delivery or shipping service and its current charge. Select your preferred option in WebTrack and continue.',payment:'Choose your payment method and enter card details yourself in WebTrack’s secure payment form. Keep card numbers, bank details and passwords out of chat.',review:'Review the final items, fulfillment, tax and total. You must accept any required terms and submit the final order yourself.'};
       panel.appendChild(element('p',messages[which]));
@@ -386,14 +394,19 @@
         var last=which;observer=new win.MutationObserver(function(){var current=stage(doc);if(current!==last){last=current;var active=false;try{active=Date.now()-Number(win.sessionStorage.getItem(GUIDE))<1800000;}catch(_){}if(active && panel && !locked)guide();}});observer.observe(doc.body,{childList:true,subtree:true});
       }
     }
-    function handleMessage(value) { var intent=parseIntent(value);if(!intent)return false;
+    function handleMessage(value) {
+      var message=text(typeof value==='string'?value:value?.message || value?.msg || value?.text);
+      if(/^(?:please\s+)?(?:open|show|resume|reopen)(?:\s+the)?\s+cart\s+(?:review|helper)[.!?]*$/i.test(message) || (lastRequest && /^(?:where\s+(?:is|s)\s+(?:it|that|the (?:cart )?(?:helper|review))|i\s+(?:cannot|can't|can’t|don't|dont)\s+(?:see|find)\s+(?:it|that|the (?:cart )?(?:helper|review)))[.!?]*$/i.test(message))) {resume();return true;}
+      var intent=parseIntent(value);if(!intent)return false;
       if(intent.action==='guide')guide();else if(intent.action==='view_cart')cartView();else if(intent.action==='manual'){generation++;surface('Review the change in your cart');status('Use an exact item and target quantity, or choose one item to remove. Bulk removal and partial-removal guesses are not applied.');link('Open native cart','/ShoppingCart.aspx');backToChat();}else cartView(intent);return true;
     }
+    var launcherStyle=element('style');launcherStyle.textContent='#wl-cart-review-launcher{position:fixed;left:16px;bottom:max(18px,env(safe-area-inset-bottom));z-index:2147483647;min-height:44px;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid #65051d;border-radius:24px;background:#65051d;color:#fff;font:600 14px system-ui;box-shadow:0 4px 16px #0003;cursor:pointer}#wl-cart-review-launcher[hidden]{display:none}#wl-cart-review-launcher:focus-visible{outline:3px solid #337cb1;outline-offset:3px}#wl-tawk-product-preview{bottom:78px!important}';doc.head.appendChild(launcherStyle);
+    launcher=button('Cart review',resume);launcher.id='wl-cart-review-launcher';launcher.setAttribute('aria-label','Open cart review');doc.body.appendChild(launcher);
     try{var flash=Number(win.sessionStorage.getItem(FLASH));win.sessionStorage.removeItem(FLASH);
       if(flash && Date.now()-flash<30000){surface('Cart updated');status('WebTrack confirmed the exact change. Your current cart is shown on this page.');panel.appendChild(button('Guide checkout',guide));backToChat();}
       else {var started=Number(win.sessionStorage.getItem(GUIDE));if(started && Date.now()-started<1800000 && /^\/ShoppingCart\.aspx$/i.test(win.location.pathname))guide();}
     }catch(_){}
-    return {handleMessage:handleMessage,reviewAdd:reviewAdd,guide:guide,isOpen:function(){return !!panel;},close:close};
+    return {handleMessage:handleMessage,reviewAdd:reviewAdd,guide:guide,resume:resume,isOpen:function(){return !!panel;},close:close};
   }
   return {version:VERSION,boot:boot,createClient:createClient,createAdapter:createAdapter,parseIntent:parseIntent,resolveLine:resolveLine,cart:cart,product:product,postData:postData,signature:signature,expected:expected,quantity:quantity,pidOf:pidOf,stage:stage,errorText:errorText};
 });

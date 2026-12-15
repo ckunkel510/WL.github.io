@@ -14,7 +14,7 @@ Checkout guidance follows the presence of native details, shipping, payment and 
 
 ## Validation and rollout
 
-Initial focused checks: 69 pass. Full candidate after integration/recovery checks: 1,237 tests, 1,234 pass, the same three pre-existing failures as the released base (owned Buy Now header pattern, analytics PDP-option pattern, smart-search version pattern). The helper checks include sentence punctuation, strict quantities, raw native cart descriptions, single canonical loading from cached entry names and safe refusal of zero/unconfirmed native prices.
+Initial focused checks: 69 pass. Full candidate after integration/recovery checks: 1,241 tests, 1,238 pass, the same three pre-existing failures as the released base (owned Buy Now header pattern, analytics PDP-option pattern, smart-search version pattern). The helper checks include sentence punctuation, strict quantities, raw native cart descriptions, single canonical loading from cached entry names and safe refusal of zero/unconfirmed native prices.
 
 Local browser fixture using actual DOMParser/native-shaped HTML: explicit-SKU review opens; confirmed add2 -> set5 -> remove, with an unrelated quantity4 line preserved. A changed native price stops before POST. The checkout observer changes guidance when native steps change, and payment/final-review guidance stops at the customer boundary. Helper layout inspected at390px and820px. The fixture is simulated evidence.
 
@@ -28,3 +28,12 @@ Native preview found WebTrack also assigns `.shopping-cart-item` to the noninter
 A native price limitation surfaced during testing: the brush returned $0.00 for the signed-in test session even though guest pricing was available earlier. The helper refuses zero/unconfirmed native prices and offers the product page or Woodson staff. It never substitutes the public catalog price for a customer price. Main Tawk instructions now defer cart prices and success claims to the native review/confirmation. A saved and reopened plain-text rule keeps customer replies readable while preserving the existing human-transfer action.
 
 Ordinary customer entry, without a preview flag, loaded v4 and passed add1 -> set2 -> remove2 with all four original lines and quantities restored. The live zero-price fallback offered the native product page or staff verification and left the basket unchanged. The fresh chat reply asked for native confirmation without a catalog-price or success claim.
+
+
+## Natural follow-ups and review recovery
+
+The original release missed conversational confirmations such as “Yep that’s the one can you add it to my cart.” It also depended on per-tab recommendation storage and discarded a pending review on Back to chat. v5 accepts bounded acknowledgment/pronoun wording, carries only a recent public product identifier/URL across tabs, and uses that shared fallback only when it exactly matches the current native product page. Listing pages, other products, ambiguous recommendations and expired records cannot use the shared fallback. An add reply must still include its grounded product URL for cases without browser context.
+
+Back to chat now preserves only the requested action/item/quantity in memory. The visible Cart review button or the in-chat Open cart review choice reopens a fresh native review without submitting anything. Where-is-the-helper follow-ups can do the same. Cancel discards the request; a confirmed or uncertain mutation cannot be replayed by reopening. Native cart, price, identity, expiry and confirmation checks remain unchanged.
+
+Regression validation: 43 focused checks pass, including the exact M18 wording in a new product tab, mismatched/ambiguous/expired public context, refresh-on-reopen pricing, stale Confirm rejection and cancel behavior. Local DOMParser browser fixture reproduced the phrase and Back to chat/Where is that/reopen flow with zero POSTs. At390px, review width358px stays inside the viewport and the review button remains visible after returning to chat. This is a responsive Chrome check, not an iOS Safari engine test. Live ordinary verification follows deployment.
