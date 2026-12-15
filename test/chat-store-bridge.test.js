@@ -2,11 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const bridge=require('../ChatStoreBridge'),chat=require('../wl-cart-chat'),pure=require('../CustomerCartHelper');
 function storage(){const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};}
-function wix(late=false){
+function wix(late=false,events=false){
  const moves=[],requests=[];const doc={title:'Woodson',body:{appendChild(){}},querySelector:()=>null,createElement:()=>({style:{},setAttribute(){},remove(){}})};
  const win={location:{origin:'https://www.woodsonlumber.com',href:'https://www.woodsonlumber.com/?email=private',assign:u=>moves.push(u)},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:pure,Tawk_API:{setAttributes(){}},fetch:async(u,o)=>{requests.push({u,o});return {ok:true,json:async()=>({results:[{productCode:'2408TL',productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6706'}]})};}};win.top=win;
  const listeners={};
- if(late){win.Tawk_API.getStatus=()=>"online";win.Tawk_API.onChatMessageVisitor=()=>{};win.addEventListener=(name,fn)=>listeners[name]=fn;}
+ if(late)win.Tawk_API.getStatus=()=>"online";
+ if(late||events){win.Tawk_API.onChatMessageVisitor=()=>{};win.addEventListener=(name,fn)=>listeners[name]=fn;}
  bridge.initWix(win,doc,chat);return {win,doc,moves,requests,listeners};
 }
 function native(data){
@@ -42,7 +43,7 @@ test('Wix shopping list resolves public IDs and carries quantities without free-
  const f=wix();await f.win.Tawk_API.onChatMessageVisitor('5 x SKU 2408TL\n2 x SKU 2408TL');const payload=bridge.decode(new URL(f.moves[0]).hash);assert.equal(payload.kind,'list');assert.deepEqual(payload.rows.map(r=>r.quantity),['5','2']);assert.doesNotMatch(decodeURIComponent(f.moves[0]),/query|message|title|price/);
 });
 test('Wix header loads the bridge without changing unrelated Wix page code or enabling the private pilot',()=>{
- const header=fs.readFileSync(require.resolve('../woodson-unified-header.js'),'utf8');assert.match(header,/data-wl-chat-runtime/);assert.match(header,/wl-cart-chat\.js\?v=20261215-cart-helper-14/);const before=header.slice(0,header.indexOf('var scriptUrl'));assert.doesNotMatch(before,/StorefrontBridge|postMessage|fetch\(/);
+ const header=fs.readFileSync(require.resolve('../woodson-unified-header.js'),'utf8');assert.match(header,/data-wl-chat-runtime/);assert.match(header,/wl-cart-chat\.js\?v=20261215-cart-helper-15/);const before=header.slice(0,header.indexOf('var scriptUrl'));assert.doesNotMatch(before,/StorefrontBridge|postMessage|fetch\(/);
  const calls=[];chat.syncTawkPageContext({setAttributes:v=>calls.push(v)},{location:{href:'https://www.woodsonlumber.com/?customer=private#anything'}},{title:'Woodson'});assert.equal(calls[0]['current-page-url'],'https://www.woodsonlumber.com/');assert.equal(calls[0]['current-product-id'],'');
 });
 
@@ -54,4 +55,14 @@ test('Wix bridge loaded after widget startup uses its DOM events rather than ine
  assert.equal(f.moves.length,1);assert.equal(bridge.decode(new URL(f.moves[0]).hash).action,'view_cart');assert.equal(f.requests.length,0);
  const product=wix(true);product.listeners.tawkChatMessageAgent({detail:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6698'});
  assert.equal(product.moves.length,1);assert.equal(bridge.decode(new URL(product.moves[0]).hash).refs[0].pid,'6698');
+});
+
+test('Wix early DOM event transport survives API replacement and recognizes grounded system replies',async()=>{
+ const f=wix(false,true);f.win.Tawk_API={};
+ await f.listeners.tawkChatMessageVisitor({detail:'Show me SKU 24082YPL'});
+ f.listeners.tawkChatMessageSystem({detail:{message:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6698'}});
+ assert.equal(f.moves.length,1);assert.equal(bridge.decode(new URL(f.moves[0]).hash).refs[0].pid,'6698');
+ // A second transport / duplicate agent delivery must not open another destination.
+ f.listeners.tawkChatMessageAgent({detail:{message:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6698'}});
+ assert.equal(f.moves.length,1);
 });

@@ -46,8 +46,9 @@
   function subscribe(win,tawk,key,event,work){
     // Tawk snapshots API callbacks at startup. Wix can load this shared header
     // afterward; its current widget also dispatches these DOM CustomEvents.
-    // Select one transport, so an early callback and its event cannot both run.
-    if(typeof tawk.getStatus==='function' && typeof win.addEventListener==='function')win.addEventListener(event,function(e){return work(e.detail);});
+    // DOM events also survive Wix replacing a not-yet-started API object.
+    // Select one transport, so a callback and its event cannot both run.
+    if(typeof win.addEventListener==='function')win.addEventListener(event,function(e){return work(e.detail);});
     else chain(tawk,key,work);
   }
   function library(win,doc){
@@ -77,6 +78,8 @@
   function initWix(win,doc,chat){
     if(!WIX.includes(win.location.origin) || win.top!==win || win.__WLWixChatShopping)return false;
     win.__WLWixChatShopping=true;
+    doc.documentElement?.setAttribute('data-wl-shopping-bridge','20261215-3');
+    doc.documentElement?.setAttribute('data-wl-shopping-transport',typeof win.addEventListener==='function'?'events':'callbacks');
     var tawk=win.Tawk_API=win.Tawk_API || {},seq=0,pending=null,refs=[],notice=null,moving=false;
     function sync(){chat.syncTawkPageContext(tawk,win,doc);}
     function say(text){
@@ -115,11 +118,13 @@
       }
       if(!chat.canUseRememberedProduct(text))refs=[];
     });
-    subscribe(win,tawk,'onChatMessageAgent','tawkChatMessageAgent',function(payload){
+    function onReply(payload){
       if(moving)return;var products=chat.productLinksFromMessage(payload),groups=chat.groupLinksFromMessage(payload);
       if(products.length){refs=products.slice(0,3);if(pending?.sequence===seq && pending.intent.action==='add_to_cart'){if(refs.length===1)go({v:1,kind:'add',ref:refs[0],quantity:pending.intent.quantity});return;}go({v:1,kind:'products',refs:refs});}
       else if(groups.length===1)go({v:1,kind:'group',url:groups[0].url});
-    });
+    }
+    subscribe(win,tawk,'onChatMessageAgent','tawkChatMessageAgent',onReply);
+    subscribe(win,tawk,'onChatMessageSystem','tawkChatMessageSystem',onReply);
     return true;
   }
   function boot(win,doc){
