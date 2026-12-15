@@ -5,7 +5,7 @@
   // stays on WebTrack after a bounded first-party navigation handoff.
   if(window.top===window && ['https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(window.location?.origin) &&
       !window.WLTawkCommerceAssist && !document.querySelector('script[data-wl-chat-runtime]')){
-    var chatScript=document.createElement('script');chatScript.src='https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261215-cart-helper-16';chatScript.async=true;chatScript.setAttribute('data-wl-chat-runtime','true');document.head.appendChild(chatScript);
+    var chatScript=document.createElement('script');chatScript.src='https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261215-cart-helper-17';chatScript.async=true;chatScript.setAttribute('data-wl-chat-runtime','true');document.head.appendChild(chatScript);
   }
 
   if (window.customElements && window.customElements.get("woodson-unified-header")) return;
@@ -166,6 +166,10 @@
       .wl-utility-links, .wl-utility-actions { display: flex; align-items: center; gap: 4px; }
       .wl-utility a { padding: 9px 8px; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
       .wl-utility a:hover, .wl-utility a:focus-visible { text-decoration: underline; }
+      .wl-chat-launcher { display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:6px 10px;margin:2px 8px 2px 0;border:2px solid #f4c400;border-radius:6px;background:#fff;color:#65051d;font:700 12px/1.2 Arial,Helvetica,sans-serif;white-space:nowrap; }
+      .wl-chat-launcher:hover { background:#fff7ce; }
+      .wl-chat-launcher:focus-visible { outline:2px solid #fff;outline-offset:2px; }
+      .wl-chat-launcher .wl-chat-short { display:none; }
 
       .wl-main { max-width: 1180px; min-height: 78px; margin: 0 auto; padding: 9px 16px; display: grid; grid-template-columns: 250px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
       .wl-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -256,7 +260,13 @@
 
       @media (max-width: 980px) {
         :host { background: #fff; }
-        .wl-utility, .wl-feature-links { display: none; }
+        .wl-feature-links { display: none; }
+        .wl-utility { display:flex;min-height:42px;padding:0 12px; }
+        .wl-utility-links > a, .wl-utility-actions { display:none; }
+        .wl-chat-launcher { min-height:38px;font-size:13px; }
+        .wl-chat-launcher .wl-chat-long { display:none; }
+        .wl-chat-launcher .wl-chat-short { display:inline; }
+        .wl-utility:has(.wl-chat-launcher[hidden]) { display:none; }
         .wl-main { min-height: 70px; grid-template-columns: auto minmax(125px, 1fr) auto; gap: 8px; padding: 7px 12px; }
         .wl-brand { justify-content: center; }
         .wl-logo { width: 145px; }
@@ -336,6 +346,7 @@
     }
     this.render();
     this.bindEvents();
+    this.installChatLauncher();
     this.setDepartments(this.departments);
     this.loadDepartments();
     this.listenForWebTrackState();
@@ -366,7 +377,7 @@
     this.shadowRoot.innerHTML = '<style>' + createStyles() + "</style>" +
       '<header class="wl-shell">' +
         '<div class="wl-utility">' +
-          '<nav class="wl-utility-links" aria-label="Woodson links">' + utilityLinks + "</nav>" +
+          '<nav class="wl-utility-links" aria-label="Woodson links"><button class="wl-chat-launcher" type="button" hidden aria-label="Chat with Woodson" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-6a8 8 0 1 1 18-4Z"/></svg><span class="wl-chat-long" aria-hidden="true">Chat &amp; product help</span><span class="wl-chat-short" aria-hidden="true">Chat &amp; shop</span></button>' + utilityLinks + "</nav>" +
           '<div class="wl-utility-actions">' +
             '<a href="' + WEBTRACK + '/AccountSettings.aspx?cms=1">Change My Store</a>' +
             '<a href="' + WEBTRACK + '/ShoppingCart.aspx">Cart <span data-cart-count>0</span></a>' +
@@ -427,6 +438,19 @@
       '<dialog class="wl-scanner-dialog" aria-label="Barcode scanner">' +
         '<div class="wl-scanner-card"><div class="wl-panel-head"><h2>Scan a barcode</h2><button class="wl-icon-button wl-scanner-close" type="button" aria-label="Close scanner">' + icon("close") + '</button></div><video playsinline muted></video><p class="wl-scanner-message" aria-live="polite">Center the product barcode in the camera view.</p></div>' +
       "</dialog>";
+  };
+
+  WoodsonUnifiedHeader.prototype.installChatLauncher = function () {
+    if(window.top!==window || !['https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(window.location.origin))return;
+    var control=this.shadowRoot.querySelector('.wl-chat-launcher');
+    function ready(){var api=window.Tawk_API;return api && ['hideWidget','showWidget','maximize','isChatMaximized'].every(function(k){return typeof api[k]==='function';})?api:null;}
+    function activate(){var api=ready();if(!api)return;control.hidden=false;var open=api.isChatMaximized();control.setAttribute('aria-expanded',open?'true':'false');if(!open)api.hideWidget();}
+    control.addEventListener('click',function(){var api=ready();if(api){api.showWidget();api.maximize();}});
+    window.addEventListener('tawkLoad',activate);
+    window.addEventListener('tawkChatMaximized',function(){if(control.hidden)return;control.setAttribute('aria-expanded','true');ready()?.showWidget();});
+    window.addEventListener('tawkChatMinimized',function(){if(control.hidden)return;var restore=control.getAttribute('aria-expanded')==='true';control.setAttribute('aria-expanded','false');ready()?.hideWidget();if(restore)control.focus({preventScroll:true});});
+    window.addEventListener('tawkChatHidden',function(){control.setAttribute('aria-expanded','false');});
+    activate(); // Keep the native widget available until its API is ready.
   };
 
   WoodsonUnifiedHeader.prototype.bindEvents = function () {
