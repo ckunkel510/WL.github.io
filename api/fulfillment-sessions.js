@@ -33,9 +33,16 @@ function packageWeight(packages) {
 function normalizeRoute(input) {
   const source = input && typeof input === "object" ? input : {};
   return {
-    shipFromPostalCode: postal5(source.shipFrom?.postalCode || source.shipFrom?.PostalCode),
+    // These are two configured ZIPs for the same Bryan store. Canonicalize
+    // only the origin; every customer destination retains its actual ZIP.
+    shipFromPostalCode: originPostal5(source.shipFrom?.postalCode || source.shipFrom?.PostalCode),
     shipToPostalCode: postal5(source.shipTo?.postalCode || source.shipTo?.PostalCode)
   };
+}
+
+function originPostal5(value) {
+  const postal = postal5(value);
+  return postal === '77801' ? '77803' : postal;
 }
 
 function publicOriginBranch(input) {
@@ -43,7 +50,7 @@ function publicOriginBranch(input) {
   // arbitrary postal codes, customer destinations or address fields.
   return ({ '77833': 'brenham', '77801': 'bryan-77801', '77803': 'bryan-77803',
     '77836': 'caldwell', '78947': 'lexington', '75831': 'buffalo',
-    '76667': 'mexia', '76642': 'groesbeck' })[normalizeRoute(input).shipFromPostalCode] || 'unmapped';
+    '76667': 'mexia', '76642': 'groesbeck' })[postal5(input?.shipFrom?.postalCode || input?.shipFrom?.PostalCode)] || 'unmapped';
 }
 
 function completeDestination(input) {

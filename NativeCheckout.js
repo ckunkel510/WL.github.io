@@ -6,11 +6,113 @@
   else core.boot(root);
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var BUILD = '20261113-ups-handoff-7';
+  var BUILD = '20261215-paid-delivery-1';
   var TITLES = {1:'Delivery method',2:'Pickup store',3:'Delivery address',4:'Billing address',5:'Timing & notes'};
   var ETA_KEY='wl_native_ups_estimates_v1',ETA_MAX_AGE=15*60*1000;
   var UPS_SELECT='ctl00_PageBody_CartSummary2_UPSShippingCalculatorControl_ShippingSelection';
   var TX_ORIGINS=['77833','77803','77836','78947','75831','76667','76642'];
+  var DELIVERY_ACTIONS='#ctl00_PageBody_btnContinue_DeliveryAndPromotionCodesView,#ctl00_PageBody_btnContinue_CardOnFileView,#ctl00_PageBody_btnContinue_NewCardView,#ctl00_PageBody_btnPayByCard,#ctl00_PageBody_CompleteCheckoutButton,#wl-complete,#wl-sticky-complete';
+  var DELIVERY_PROOF='wl_paid_delivery_totals_v1';
+
+  function deliveryCents(value) {
+    var raw=String(value ?? '').replace(/\u2212/g,'-').replace(/,/g,'').trim();
+    var matches=raw.match(/(?:-\s*\$?|\$\s*-?\s*)?\d+\.\d{2}/g);
+    if(!matches || matches.length!==1)return null;
+    var number=Number(matches[0].replace(/[$\s]/g,''));
+    if(/^\(.*\)$/.test(raw))number=-Math.abs(number);
+    return Number.isFinite(number)?Math.round(number*100):null;
+  }
+  function nativeDeliveryTotals(doc) {
+    var complete=[];
+    Array.from(doc.querySelectorAll('.summaryTotals, #summary table')).forEach(function(table){
+      var totals={},shipping=[];
+      Array.from(table.querySelectorAll('tr')).forEach(function(row){
+        var label=String(row.children[0]?.textContent || '').replace(/\s+/g,' ').trim();
+        var value=deliveryCents(row.querySelector('td.numeric')?.textContent);
+        if(value===null)return;
+        if(/^Subtotal\b/i.test(label))totals.subtotal=value;
+        else if(/^Tax$/i.test(label))totals.tax=value;
+        else if(/^Total(?:\s+inc\s+Tax)?$/i.test(label))totals.total=value;
+        else if(/^(?:Delivery|Shipping|Freight)(?:\s|$)/i.test(label))shipping.push(value);
+      });
+      if(['subtotal','tax','total'].every(function(key){return Number.isSafeInteger(totals[key]);})){
+        totals.shipping=shipping.length?shipping.reduce(function(sum,value){return sum+value;},0):null;
+        complete.push(totals);
+      }
+    });
+    // Read native tables even when a decorator hides them. Conflicting complete
+    // summaries are not proof of the amount WebTrack will actually collect.
+    if(!complete.length || complete.some(function(t){return JSON.stringify(t)!==JSON.stringify(complete[0]);}))return null;
+    return complete[0];
+  }
+  function deliveryChargeCheck(totals,confirmation,receipt,now) {
+    now=now ?? Date.now();
+    var expected=Number(confirmation?.amount),baseline=confirmation?.merchandiseSubtotalCents,age=now-Number(confirmation?.ts);
+    if(confirmation?.mode!=='delivery' || !Number.isFinite(expected) || expected<=0 || !Number.isSafeInteger(baseline) || baseline<0 || !Number.isFinite(age) || age<0 || age>ETA_MAX_AGE)return {ok:false,reason:'quote-unconfirmed'};
+    var charge=Math.round(expected*100),delta=0;
+    if(receipt){
+      if(receipt.mode!=='delivery' || !(Number(receipt.expiresAt)>now) || receipt.pricing?.nativeSubtotalCents!==baseline ||
+        !Number.isSafeInteger(receipt.pricing?.deltaCents) || !receipt.rates?.some(function(rate){return Math.round(Number(rate.amount)*100)===charge;}))return {ok:false,reason:'pricing-unconfirmed'};
+      delta=receipt.pricing.deltaCents;
+    }
+    if(!totals || !['subtotal','shipping','tax','total'].every(function(key){return Number.isSafeInteger(totals[key]);}))return {ok:false,reason:'totals-unconfirmed'};
+    // Only our current merchandise receipt can explain a merchandise discount.
+    // An account's free-delivery credit must never cancel the quoted local fee.
+    var netDelivery=totals.total-baseline-delta-totals.tax;
+    if(totals.subtotal!==baseline || totals.shipping!==charge+delta || netDelivery!==charge || netDelivery<=0)return {ok:false,reason:'delivery-charge-mismatch'};
+    return {ok:true,chargeCents:charge};
+  }
+  function localDeliverySelected(win) {
+    var label=Array.from(win.document.querySelectorAll('#summary .row .font-weight-bold')).find(function(el){return /Shipping Method/i.test(el.textContent || '');});
+    var nativeMethod=win.document.getElementById('ctl00_PageBody_ShoppingCartSummaryTableControl_SaleType')?.textContent || label?.parentElement?.querySelector('.col')?.textContent || '';
+    if(/^\s*pickup\b/i.test(nativeMethod))return false;
+    if(/(?:standard|local)\s+delivery|^\s*(?:delivery|delivered)\b/i.test(nativeMethod))return true;
+    try{return (win.sessionStorage.getItem('wl_fulfillment_intent') || win.sessionStorage.getItem('wl_fulfillment_method'))==='delivery';}catch(_){return true;}
+  }
+  function deliveryIssue(win) {
+    var doc=win.document,box=doc.getElementById('wl-delivery-charge-error');
+    if(!box){
+      box=doc.createElement('section');box.id='wl-delivery-charge-error';box.setAttribute('role','alert');box.tabIndex=-1;
+      box.style.cssText='box-sizing:border-box;max-width:760px;margin:16px auto;padding:16px;border:2px solid #6b0016;border-radius:8px;background:#fff7f7;color:#40101a;font:16px/1.5 system-ui;';
+      box.textContent='Your delivery charge could not be confirmed. Go back to order details and refresh delivery before continuing. If this continues, contact your store.';
+      var host=doc.querySelector('.mainContents') || doc.body;host?.insertBefore(box,host.firstChild);
+    }
+    box.focus?.();
+  }
+  function allowDeliveryContinue(win,notify) {
+    if(!localDeliverySelected(win))return true;
+    var doc=win.document,confirmation,receipt,previous,totals=nativeDeliveryTotals(doc);
+    try{
+      confirmation=JSON.parse(win.sessionStorage.getItem('wl_confirmed_fulfillment_v1') || 'null');
+      receipt=JSON.parse(win.sessionStorage.getItem('wl_merchandise_pricing_v1') || 'null');
+      previous=JSON.parse(win.sessionStorage.getItem(DELIVERY_PROOF) || 'null');
+    }catch(_){}
+    var now=Date.now(),result=deliveryChargeCheck(totals,confirmation,receipt,now);
+    var fingerprint=JSON.stringify([confirmation?.ts,confirmation?.amount,confirmation?.merchandiseSubtotalCents,receipt?.token || '']);
+    // Hosted payment can omit totals after the native shipping summary. Keep
+    // its verified amount briefly; final review always needs fresh native totals.
+    if(!totals && nativeStage(doc)==='payment' && previous?.fingerprint===fingerprint && now-previous.ts>=0 && now-previous.ts<120000 &&
+      confirmation?.mode==='delivery' && now-Number(confirmation.ts)<ETA_MAX_AGE && (!receipt || Number(receipt.expiresAt)>now))result={ok:true};
+    doc.documentElement.dataset.wlDeliveryCharge=result.ok?'verified':result.reason;
+    if(result.ok){
+      if(totals)try{win.sessionStorage.setItem(DELIVERY_PROOF,JSON.stringify({fingerprint:fingerprint,ts:now}));}catch(_){}
+      doc.getElementById('wl-delivery-charge-error')?.remove();return true;
+    }
+    try{win.sessionStorage.removeItem(DELIVERY_PROOF);}catch(_){}
+    if(notify)deliveryIssue(win);
+    return false;
+  }
+  function installDeliveryGuard(win) {
+    var doc=win.document;
+    doc.addEventListener('click',function(event){
+      if(!event.target.closest?.(DELIVERY_ACTIONS) || allowDeliveryContinue(win,true))return;
+      event.preventDefault();event.stopImmediatePropagation();
+    },true);
+    doc.addEventListener('submit',function(event){
+      if(!event.submitter?.matches?.(DELIVERY_ACTIONS) || allowDeliveryContinue(win,true))return;
+      event.preventDefault();event.stopImmediatePropagation();
+    },true);
+  }
 
   function isoDay(value) {
     if (!/^20\d{2}-\d{2}-\d{2}$/.test(String(value || ''))) return '';
@@ -659,7 +761,8 @@
 
   function boot(win) {
     if (!win || win.top!==win || win.location.origin!=='https://webtrack.woodsonlumber.com' || !/\/ShoppingCart\.aspx$/i.test(win.location.pathname) || win.WLNativeCheckout) return;
-    win.WLNativeCheckout={build:BUILD,enhanceSections:enhanceSections,captureShippingEstimate:function () { return captureShippingEstimate(win); }};
+    win.WLNativeCheckout={build:BUILD,enhanceSections:enhanceSections,captureShippingEstimate:function () { return captureShippingEstimate(win); },checkDeliveryCharge:function(notify){return allowDeliveryContinue(win,notify);}};
+    installDeliveryGuard(win);
     installPaymentCancelRecovery(win);
     win.dispatchEvent(new win.Event('wl-native-checkout-ready'));
     var abandoned=false,feedbackTimer=null;
@@ -693,5 +796,5 @@
     if (win.document.readyState==='loading') win.document.addEventListener('DOMContentLoaded',watch,{once:true});else watch();
     win.addEventListener('pagehide',function () { abandoned=true;win.clearTimeout(feedbackTimer); },{once:true});
   }
-  return {build:BUILD,sectionPlan:sectionPlan,nativeStage:nativeStage,hostedPaymentOperation:hostedPaymentOperation,installPaymentCancelRecovery:installPaymentCancelRecovery,pickupContactName:pickupContactName,hasNativeError:hasNativeError,paymentFeedback:paymentFeedback,renderPaymentFeedback:renderPaymentFeedback,upsQuoteSnapshot:upsQuoteSnapshot,upsArrival:upsArrival,selectedUpsRate:selectedUpsRate,addUpsBusinessDays:addUpsBusinessDays,captureShippingEstimate:captureShippingEstimate,pendingEstimateTransfer:pendingEstimateTransfer,enterDetailsEstimate:enterDetailsEstimate,consumeEstimateTransfer:consumeEstimateTransfer,renderUpsArrival:renderUpsArrival,mountGuide:mountGuide,enhanceSections:enhanceSections,boot:boot};
+  return {deliveryCents:deliveryCents,nativeDeliveryTotals:nativeDeliveryTotals,deliveryChargeCheck:deliveryChargeCheck,allowDeliveryContinue:allowDeliveryContinue,installDeliveryGuard:installDeliveryGuard,build:BUILD,sectionPlan:sectionPlan,nativeStage:nativeStage,hostedPaymentOperation:hostedPaymentOperation,installPaymentCancelRecovery:installPaymentCancelRecovery,pickupContactName:pickupContactName,hasNativeError:hasNativeError,paymentFeedback:paymentFeedback,renderPaymentFeedback:renderPaymentFeedback,upsQuoteSnapshot:upsQuoteSnapshot,upsArrival:upsArrival,selectedUpsRate:selectedUpsRate,addUpsBusinessDays:addUpsBusinessDays,captureShippingEstimate:captureShippingEstimate,pendingEstimateTransfer:pendingEstimateTransfer,enterDetailsEstimate:enterDetailsEstimate,consumeEstimateTransfer:consumeEstimateTransfer,renderUpsArrival:renderUpsArrival,mountGuide:mountGuide,enhanceSections:enhanceSections,boot:boot};
 });
