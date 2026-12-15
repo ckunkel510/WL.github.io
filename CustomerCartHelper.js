@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-11';
+  var VERSION = '20261214-cart-helper-12';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -189,7 +189,7 @@
     return /^(?:show(?: me)? (?:a |the |its |their )?(?:picture|photo|image)s?(?: of (?:it|them|this|that|those))?|how much (?:is|are) (?:it|they|this|that|those|these)(?: each)?|how much does (?:it|this|that) cost|(?:whats|what is) (?:the |my |its |their )?price|show(?: me)? (?:the |my |its |their )?price)$/.test(s);
   }
   function createAdapter(win) {
-    var busy = false, plans = new Map(), recoveryPlan=null, reviewSequence=0;
+    var busy = false, plans = new Map(), quotes = new Map(), recoveryPlan=null, reviewSequence=0;
     async function digest(s) { var bytes = await win.crypto.subtle.digest('SHA-256',new win.TextEncoder().encode(s)); return Array.from(new Uint8Array(bytes)).map(function (n) { return n.toString(16).padStart(2,'0'); }).join(''); }
     function read(key,fallback) { try { var raw=win.localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (_) { fail('storage_unavailable'); } }
     function write(key,value) { try { win.localStorage.setItem(key,JSON.stringify(value)); } catch (_) { fail('storage_unavailable'); } }
@@ -245,7 +245,7 @@
       var pending=read(PENDING,null);
       if (!pending) return null;
       if (!sameIdentity(pending,state.identity) || pending.expected !== state.hash) fail('previous_change_unconfirmed');
-      var result={confirmed:true,action:pending.action,pid:pending.pid,quantity:pending.quantity,id:pending.id};
+      var result={confirmed:true,action:pending.action,pid:pending.pid,quantity:pending.quantity,id:pending.id,cartLineCount:state.items.length};
       var receipts=read(RECEIPTS,[]).filter(function (r) { return Date.now()-r.at<1800000; });
       receipts.push({id:pending.id,scope:pending.scope,at:Date.now(),result:result}); write(RECEIPTS,receipts.slice(-30));
       win.localStorage.removeItem(PENDING); return result;
@@ -319,7 +319,20 @@
         }catch(e){if((e.code || e.message)==='session_changed')throw e;output.push({pid:ref.pid,error:errorText(e)});}
       }
       var latest=await snapshot();if(!sameIdentity(state.identity,latest.identity) || state.hash!==latest.hash)fail('cart_changed');
+      quotes.clear();
+      output.forEach(function(q){if(!q.product)return;var id=win.crypto.randomUUID();quotes.set(id,{product:Object.assign({},q.product),identity:state.identity,at:Date.now()});q.quoteId=id;});
       return output;
+    }
+    async function addQuoted(id,amount) {
+      if(busy)fail('helper_busy');
+      var quote=quotes.get(id);
+      if(!quote || Date.now()-quote.at<0 || Date.now()-quote.at>MAX_AGE)fail('quote_expired');
+      if(quantity(amount,quote.product.unit)===null)fail('quantity_invalid');
+      quotes.delete(id);
+      var plan=await review('add',quote.product.pid,amount),stored=plans.get(plan.id),p=plan.product;
+      if(!stored || !sameIdentity(quote.identity,stored.identity)){plans.delete(plan.id);fail('session_changed');}
+      if(p.price!==quote.product.price || p.unit!==quote.product.unit || p.code!==quote.product.code){plans.delete(plan.id);fail('price_changed');}
+      return confirm(plan.id);
     }
     async function reviewBatch(refs,callback) {
       if(busy)fail('helper_busy');
@@ -392,11 +405,12 @@
         write(RECEIPTS,receipts.slice(-30));win.localStorage.removeItem(PENDING);plans.clear();recoveryPlan=null;return true;
       });
     }
-    return {review:review,confirm:confirm,quoteProducts:quoteProducts,reviewBatch:reviewBatch,confirmBatch:confirmBatch,inspect:inspect,reviewRecovery:reviewRecovery,acknowledgeRecovery:acknowledgeRecovery};
+    return {review:review,confirm:confirm,quoteProducts:quoteProducts,addQuoted:addQuoted,reviewBatch:reviewBatch,confirmBatch:confirmBatch,inspect:inspect,reviewRecovery:reviewRecovery,acknowledgeRecovery:acknowledgeRecovery};
   }
   var ERRORS={cart_changed:'Your cart changed while you were reviewing. Review the current cart before trying again.',unsaved_cart_changes:'Your visible cart has unsaved changes. Update or refresh the cart, then review again.',session_changed:'Your sign-in, account or store changed. Open your cart and review again.',price_changed:'The native price or selling unit changed. Review the item again before confirming.',review_expired:'This review expired. Review the current item again.',previous_change_unconfirmed:'A previous cart change could not be confirmed. Check your native cart before doing anything else.',product_needs_native_page:'This product needs its native options. Open the product page to choose them.',unsupported_cart:'This cart includes a line the helper cannot safely change. Use the native cart controls.',quantity_invalid:'Enter a supported quantity from 0.001 to 1,000 using the product’s selling unit. Whole units require whole quantities.',other_checkout_active:'Finish or cancel the other shopping or checkout action first.',native_identity_unavailable:'Your current WebTrack session could not be verified. Use the native cart or sign in again.'};
   ERRORS.list_invalid='Use up to 10 different products in one list. Review repeated products and quantities before continuing.';
   ERRORS.price_unavailable='WebTrack did not supply a confirmed selling price for this item. Open the product page or ask Woodson staff to verify it.';
+  ERRORS.quote_expired='This product price view expired. Refresh the product details before adding it.';
   ERRORS.checkout_active='Return to the native cart before changing items. The helper cannot change a cart while checkout is open.';
   function errorText(e) { return ERRORS[e?.code || e?.message] || 'The helper could not confirm this change. Check your native cart before trying again.'; }
   function boot(win) {
@@ -535,10 +549,25 @@
         if(!p){var error=element('p',q.error || 'The product details could not be verified.');content.appendChild(error);var page=element('a','Open product page');page.href='/ProductDetail.aspx?pid='+q.pid;content.appendChild(page);return;}
         var section=element('div');section.className='wl-helper-browse-product';content.appendChild(section);card(p,section);publishedFacts(meta,section);
         if(q.error){var error=element('p',q.error);error.dataset.muted='';section.appendChild(error);}
-        else{var amount='1';section.appendChild(quantityInput(amount,'Quantity for SKU '+p.code,function(v){amount=v;}));var add=button('Review add '+p.code,function(){showReview('add',q.pid,amount,p.code);});add.dataset.primary='';section.appendChild(add);}
+        else if(q.quoteId && adapter.addQuoted){var amount='1';section.appendChild(quantityInput(amount,'Quantity for SKU '+p.code,function(v){amount=v;}));var add=button('Add to cart',function(){return addFromCard(q,amount);});add.setAttribute('aria-label','Add SKU '+p.code+' to cart');add.dataset.primary='';section.appendChild(add);}
         var page=element('a','Full product page');page.href='/ProductDetail.aspx?pid='+q.pid;section.appendChild(page);
       });
       content.appendChild(button('Paste a shopping list',function(){listEditor();}));backToChat();return true;
+    }
+    async function addFromCard(quote,amount) {
+      if(locked)return false;
+      if(quantity(amount,quote.product.unit)===null){status(errorText({code:'quantity_invalid'}),true);return false;}
+      locked=true;generation++;lastRequest=null;var p=quote.product;
+      surface('Adding to your cart');card(p);status('Adding '+amount+' '+p.unit+' and checking your cart…');
+      try{
+        var result=await adapter.addQuoted(quote.quoteId,amount);if(!result?.confirmed)fail('previous_change_unconfirmed');
+        if(Number.isInteger(result.cartLineCount))doc.querySelectorAll('.sticky-header a[href*="ShoppingCart.aspx"] .link-badge').forEach(function(b){b.textContent=String(result.cartLineCount);});
+        surface('Added to your cart');card(p);status('Added '+amount+' '+p.unit+'. WebTrack verified the change.');
+        link('View cart','/ShoppingCart.aspx');panel.appendChild(button('Continue shopping',function(){showProducts();}));backToChat();
+        if(/^\/ShoppingCart\.aspx$/i.test(win.location.pathname) && stage(doc)==='cart'){try{win.sessionStorage.setItem(FLASH,String(Date.now()));win.location.reload();}catch(_){}}
+        return true;
+      }catch(e){surface('Check your cart');status(errorText(e),true);link('Open native cart','/ShoppingCart.aspx');panel.appendChild(button('Refresh product details',function(){showProducts();}));recoveryButton(e);backToChat();return false;}
+      finally{locked=false;}
     }
     function link(label,path) { var a=element('a',label); a.href=path; panel.appendChild(a); return a; }
     function status(value,error) { var p=element('p',value); p.dataset.status='';p.setAttribute('role',error?'alert':'status');panel.appendChild(p);return p; }

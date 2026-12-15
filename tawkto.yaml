@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Woodson Customer-Safe Product and Shipping Tools
-  version: 12.4.0
+  version: 12.5.0
   description: Search the current Woodson Lumber & Hardware online catalog, browse verified WebTrack product groups, and check UPS shipping for one exact product. This API exposes customer-facing data only and never exposes cost, margin, markup, profit, supplier, vendor, package dimensions, or advertising-economics data.
 
 servers:
@@ -56,6 +56,10 @@ paths:
         and customerPriceVerified=false). Never quote or invent a product price in chat.
         Product results automatically open the Woodson visual detail view on WebTrack.
         The View product details option reopens photos, published facts and native website-session prices.
+        The customer can set quantity and click Add to cart directly in that first product card;
+        no second review is needed. Chat-requested edits and list adds keep their existing confirmation.
+        One verified product-group URL opens its category page automatically with Return to chat.
+        Multiple groups need the customer to choose; never pick an ambiguous category.
         Clear photo/price follow-ups to already returned products use the local view;
         acknowledge it without another search unless the visitor names a new product. Do not send account prices or baskets to AI.
 
