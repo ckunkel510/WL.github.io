@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-5";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-6";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -732,6 +732,9 @@
       });
       if (!response.ok) return false;
       var payload = await response.json();
+      // A preview lookup started before the cart request may finish afterward.
+      var helper=win.WLCustomerCartHelper && win.WLCustomerCartHelper.client;
+      if(helper && (helper.isOpen() || helper.hasPendingReview?.())) {clearProductPreview(doc);return false;}
       var preview = productPreviewFromResponse(payload, product);
       return preview ? showProductPreview(doc, preview) : false;
     } catch (error) {
@@ -936,7 +939,7 @@
       var products = productLinksFromMessage(payload);
       var helper = await loadCartHelper(win, doc);
       var intent = takeFreshIntent(win);
-      if (helper && helper.isOpen() && !intent) return;
+      if (helper && !intent && (helper.isOpen() || helper.hasPendingReview?.())) {clearProductPreview(doc);return;}
       // Cart changes use native price/unit review, never a separate feed-price card.
       if (intent && intent.action === 'add_to_cart') {
         var chosen = products.length === 1 ? products[0] : intent.useRememberedProduct ? readFreshProduct(win) : null;
