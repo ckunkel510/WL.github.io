@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-6";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-7";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -722,6 +722,8 @@
 
   async function loadProductPreview(win, doc, product) {
     if (!win || !doc || !product || typeof win.fetch !== "function") return false;
+    function narrow() {try{return !!win.matchMedia?.('(max-width: 600px)').matches;}catch(_){return false;}}
+    if(narrow()){clearProductPreview(doc);return false;}
     try {
       var response = await win.fetch(PRODUCT_SEARCH_API, {
         method: "POST",
@@ -734,7 +736,7 @@
       var payload = await response.json();
       // A preview lookup started before the cart request may finish afterward.
       var helper=win.WLCustomerCartHelper && win.WLCustomerCartHelper.client;
-      if(helper && (helper.isOpen() || helper.hasPendingReview?.())) {clearProductPreview(doc);return false;}
+      if(narrow() || (helper && (helper.isOpen() || helper.hasPendingReview?.()))) {clearProductPreview(doc);return false;}
       var preview = productPreviewFromResponse(payload, product);
       return preview ? showProductPreview(doc, preview) : false;
     } catch (error) {
