@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-10$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-11$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -332,4 +332,18 @@ test('grounded agent product answers open automatic visual review once and prese
  const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:{client:helper},Tawk_API:{},setTimeout,clearTimeout};win.top=win;
  chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});await win.Tawk_API.onChatMessageVisitor('Find a treated post');const reply='Choices https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=11285 https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6718';await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views.length,1);assert.equal(views[0].automatic,true);assert.deepEqual(remembered[0].map(p=>p.pid),['11285','6718']);
  open=false;await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views.length,1);await win.Tawk_API.onChatMessageVisitor('A new product please');assert.equal(views[0].isCurrent(),false);
+});
+
+
+test('a locally handled message cannot be reopened by its delayed agent reply after Back to chat',async()=>{
+ const chat=require('../wl-cart-chat');
+ let open=false,views=0,localViews=0;
+ const helper={handleMessage:s=>{if(s==='How much are they?'){open=true;localViews++;return true;}return false;},isOpen:()=>open,hasPendingReview:()=>false,rememberProducts(){},async showProducts(){views++;open=true;}};
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx'},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:{client:helper},Tawk_API:{}};win.top=win;
+ chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});
+ const reply='Product https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6718';
+ await win.Tawk_API.onChatMessageVisitor('Find treated lumber');await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views,1);
+ open=false;await win.Tawk_API.onChatMessageVisitor('How much are they?');assert.equal(localViews,1);open=false;
+ await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views,1);assert.equal(open,false);
+ await win.Tawk_API.onChatMessageVisitor('Find an M18 drill');await win.Tawk_API.onChatMessageAgent('https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283');assert.equal(views,2);assert.equal(open,true);
 });

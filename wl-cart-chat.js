@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-10";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-11";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -868,7 +868,7 @@
     win.__WL_TAWK_COMMERCE_ASSIST_BOOTED__ = true;
 
     var tawk = win.Tawk_API = win.Tawk_API || {};
-    var visitorSequence = 0, lastAutoBrowse='';
+    var visitorSequence = 0, localMessageSequence=0, lastAutoBrowse='';
     var syncPageContext = function () {
       syncTawkPageContext(tawk, win, doc);
     };
@@ -885,6 +885,7 @@
       if (sequence !== visitorSequence) return;
       if (helper && /\b(?:do not|don't|dont|never|not yet|cancel)\b/i.test(messageText(payload))) { helper.close(); return; }
       if (helper && helper.handleMessage(payload)) {
+        localMessageSequence=sequence;
         safeStorage(win, INTENT_KEY, "remove");
         clearProductPreview(doc);
         return;
@@ -962,7 +963,7 @@
         try { win.localStorage.removeItem(PUBLIC_PRODUCT_KEY); } catch (_) {}
       }
 
-      if(!intent && products.length && products.length<=3 && helper?.showProducts){
+      if(!intent && localMessageSequence!==responseSequence && products.length && products.length<=3 && helper?.showProducts){
         var browseKey=responseSequence+':'+products.map(function(p){return p.pid;}).join(',');
         if(lastAutoBrowse!==browseKey){lastAutoBrowse=browseKey;clearProductPreview(doc);await helper.showProducts({automatic:true,isCurrent:function(){return visitorSequence===responseSequence;}});}
         return;
