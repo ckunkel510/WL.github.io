@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-9$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-10$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -238,9 +238,9 @@ function reviewSurface() {
  class Node {constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.listeners={};this.textContent='';}appendChild(n){n.parentElement=this;this.children.push(n);return n;}remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,v){this.listeners[k]=v;}focus(){}async click(){return this.listeners.click?.({});}}
  const doc={body:new Node('body'),head:new Node('head'),createElement:tag=>new Node(tag)};
  function all(node){return [node,...node.children.flatMap(all)];}doc.getElementById=id=>[...all(doc.body),...all(doc.head)].find(n=>n.id===id)||null;
- const calls={reviews:[],posts:0,price:769,maximizedHooks:0};let chatOpened=false;
- const win={document:doc,location:{pathname:'/Products.aspx'},sessionStorage:storage(),Tawk_API:{isChatMaximized:()=>chatOpened,onChatMaximized(){calls.maximizedHooks++;},minimize(){chatOpened=false;this.onChatMinimized?.();},maximize(){chatOpened=true;this.onChatMaximized?.();}}};
- const adapter={async review(action,pid,quantity){calls.reviews.push({action,pid,quantity});return {id:'review'+calls.reviews.length,product:{pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea'},quantity,oldQuantity:0};},async confirm(){calls.posts++;return {confirmed:true};},async inspect(){return [];}};
+ const calls={reviews:[],posts:0,price:769,maximizedHooks:0,publicReads:0,quoteReads:0};let chatOpened=false;
+ const win={document:doc,location:{pathname:'/Products.aspx'},sessionStorage:storage(),AbortController,setTimeout,clearTimeout,async fetch(url,opts){calls.publicReads++;const pid=JSON.parse(opts.body).query;return {ok:true,json:async()=>({results:[{productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid='+pid,productCode:'1441328',title:'Native test item',imageUrl:'https://images-woodsonlumber.sirv.com/test.jpg',description:'Verified hardwood handle',features:['Steel bristles'],specifications:[{name:'Handle material',value:'Wood'}],price:'$99.99',cost:88.88}]})};},Tawk_API:{isChatMaximized:()=>chatOpened,onChatMaximized(){calls.maximizedHooks++;},minimize(){chatOpened=false;this.onChatMinimized?.();},maximize(){chatOpened=true;this.onChatMaximized?.();}}};
+ const adapter={async quoteProducts(refs){calls.quoteReads++;if(calls.waitQuote)await calls.waitQuote();if(calls.quoteError)throw Error('native_unavailable');return refs.map(r=>({pid:r.pid,product:{pid:r.pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea',priceLabel:'Your signed-in website price'}}));},async review(action,pid,quantity){calls.reviews.push({action,pid,quantity});return {id:'review'+calls.reviews.length,product:{pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea'},quantity,oldQuantity:0};},async confirm(){calls.posts++;return {confirmed:true};},async inspect(){return [];}};
  const client=api.createClient(win,doc,adapter);return {client,win,doc,calls,button:label=>all(doc.body).find(n=>n.tagName==='button'&&n.textContent===label),texts:()=>all(doc.body).map(n=>n.textContent).join(' ')};
 }
 test('Back to chat preserves a reopenable request, refreshes its native price and never submits until a new confirmation',async()=>{
@@ -305,4 +305,31 @@ test('read-only visual product quotes use the website price and do not emit acco
  const f=fixture({model:{price:'$6.43'}}),rows=await f.api.quoteProducts([{pid:'3890',code:'1441328'}]);assert.equal(rows[0].product.price,643);assert.match(rows[0].product.priceLabel,/signed-in/);assert.equal(f.model.posts,0);
  assert.ok(f.model.requests.every(r=>new URL(r.url).hostname==='webtrack.woodsonlumber.com' || /blocked-products.json$/.test(r.url)));
  const guest=fixture({guest:true});const result=await guest.api.quoteProducts([{pid:'3890'}]);assert.equal(result[0].product.priceLabel,'Website price');
+});
+
+test('informational visual card shows the native price, photo and published facts without an add or cart POST',async()=>{
+ const f=reviewSurface();f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts({automatic:true});
+ assert.match(f.texts(),/Verified hardwood handle/);assert.match(f.texts(),/Steel bristles/);assert.match(f.texts(),/Specifications for SKU 1441328/);assert.match(f.texts(),/Handle material/);assert.match(f.texts(),/\$7.69/);assert.doesNotMatch(f.texts(),/99\.99|88\.88/);assert.equal(f.calls.reviews.length,0);assert.equal(f.calls.posts,0);assert.ok(f.button('Back to chat'));
+ await f.button('Review add 1441328').click();assert.equal(f.calls.reviews.length,1);assert.equal(f.calls.posts,0);assert.ok(f.button('Confirm add'));
+});
+test('generic picture and price follow-ups use fresh remembered public products and never select a new named product',async()=>{
+ for(const s of ['Yes that’s it can you show me a picture','How much are they','Yep that’s it how much are they?','Can you show me a picture?','What is my price?'])assert.equal(api.browseFollowup(s),true,s);
+ for(const s of ['Show me a Milwaukee drill picture','How much is SKU 1234567','What is your unit cost?','Add 10 of them','Show my invoice'])assert.equal(api.browseFollowup(s),false,s);
+ const f=reviewSurface();f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();await f.button('Back to chat').click();const reads=f.calls.publicReads;
+ assert.equal(f.client.handleMessage('How much are they'),true);await new Promise(r=>setImmediate(r));assert.equal(f.calls.publicReads,reads);assert.equal(f.calls.posts,0);assert.equal(f.calls.quoteReads,2);
+ await f.button('Back to chat').click();const now=Date.now;try{Date.now=()=>now()+900001;assert.equal(f.client.handleMessage('How much are they'),false);}finally{Date.now=now;}
+});
+test('returning to chat cancels a late visual render and an automatic product reply never replaces pending cart review',async()=>{
+ const f=reviewSurface();f.client.rememberProducts([{pid:'3890'}]);let finish;f.calls.waitQuote=()=>new Promise(r=>{finish=r;});const loading=f.client.showProducts({automatic:true});await new Promise(r=>setImmediate(r));await f.button('Back to chat').click();finish();await loading;assert.equal(f.client.isOpen(),false);assert.equal(f.calls.posts,0);
+ f.calls.waitQuote=null;await f.client.reviewAdd({pid:'3890'},5,'1441328');assert.equal(await f.client.showProducts({automatic:true}),false);assert.ok(f.button('Confirm add'));assert.equal(f.calls.reviews[0].quantity,5);assert.equal(f.calls.posts,0);
+});
+test('unavailable native price still shows public product information without inventing a price or enabling add',async()=>{
+ const f=reviewSurface();f.calls.quoteError=true;f.client.rememberProducts([{pid:'3890'}]);await f.client.showProducts();assert.match(f.texts(),/Verified hardwood handle/);assert.match(f.texts(),/website price could not be verified/);assert.doesNotMatch(f.texts(),/99\.99|88\.88/);assert.equal(f.button('Review add 1441328'),undefined);assert.equal(f.calls.posts,0);
+});
+test('grounded agent product answers open automatic visual review once and preserve displayed choice order',async()=>{
+ const chat=require('../wl-cart-chat'),views=[],remembered=[];let open=false;
+ const helper={handleMessage:()=>false,isOpen:()=>open,hasPendingReview:()=>false,rememberProducts:p=>remembered.push(p),async showProducts(options){views.push(options);open=true;}};
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:{client:helper},Tawk_API:{},setTimeout,clearTimeout};win.top=win;
+ chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});await win.Tawk_API.onChatMessageVisitor('Find a treated post');const reply='Choices https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=11285 https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=6718';await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views.length,1);assert.equal(views[0].automatic,true);assert.deepEqual(remembered[0].map(p=>p.pid),['11285','6718']);
+ open=false;await win.Tawk_API.onChatMessageAgent(reply);assert.equal(views.length,1);await win.Tawk_API.onChatMessageVisitor('A new product please');assert.equal(views[0].isCurrent(),false);
 });
