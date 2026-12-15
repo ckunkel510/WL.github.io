@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-6';
+  var VERSION = '20261214-cart-helper-7';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -307,10 +307,10 @@
     return win.__WLCustomerCartClient=createClient(win,win.document,createAdapter(win));
   }
   function createClient(win,doc,adapter) {
-    var panel=null, activePlan=null, generation=0, locked=false, lastFocus=null, observer=null, lastRequest=null, launcher=null;
+    var panel=null, activePlan=null, generation=0, locked=false, lastFocus=null, observer=null, lastRequest=null, launcher=null, chatOpen=false;
     function element(tag,content) { var e=doc.createElement(tag); if(content)e.textContent=content; return e; }
     function button(label,work) { var b=element('button',label); b.type='button'; b.addEventListener('click',work); return b; }
-    function updateLauncher() { if(launcher){launcher.hidden=!!panel;launcher.textContent=lastRequest?'Review cart change':'Cart review';} }
+    function updateLauncher() { if(launcher){launcher.hidden=!!panel || chatOpen;launcher.textContent=lastRequest?'Review cart change':'Cart review';} }
     function collapse() { if(locked)return false; generation++;activePlan=null;panel?.remove();panel=null;updateLauncher();lastFocus?.focus?.();return true; }
     function close() { if(locked)return;lastRequest=null;collapse(); }
     function resume() {
@@ -402,6 +402,12 @@
     }
     var launcherStyle=element('style');launcherStyle.textContent='#wl-cart-review-launcher{position:fixed;left:16px;bottom:max(18px,env(safe-area-inset-bottom));z-index:2147483647;min-height:44px;max-width:calc(100vw - 32px);padding:10px 16px;border:1px solid #65051d;border-radius:24px;background:#65051d;color:#fff;font:600 14px system-ui;box-shadow:0 4px 16px #0003;cursor:pointer}#wl-cart-review-launcher[hidden]{display:none}#wl-cart-review-launcher:focus-visible{outline:3px solid #337cb1;outline-offset:3px}#wl-tawk-product-preview{bottom:78px!important}';doc.head.appendChild(launcherStyle);
     launcher=button('Cart review',resume);launcher.id='wl-cart-review-launcher';launcher.setAttribute('aria-label','Open cart review');doc.body.appendChild(launcher);
+    var chat=win.Tawk_API=win.Tawk_API || {};
+    function chatEvent(name,work) {var previous=chat[name];chat[name]=function(){try{if(typeof previous==='function')previous.apply(this,arguments);}finally{work();}};}
+    chatEvent('onChatMaximized',function(){chatOpen=true;updateLauncher();});
+    chatEvent('onChatMinimized',function(){chatOpen=false;updateLauncher();});
+    function syncChat() {try{chatOpen=typeof chat.isChatMaximized==='function' && chat.isChatMaximized();}catch(_){chatOpen=false;}updateLauncher();}
+    chatEvent('onLoad',syncChat);syncChat();
     try{var flash=Number(win.sessionStorage.getItem(FLASH));win.sessionStorage.removeItem(FLASH);
       if(flash && Date.now()-flash<30000){surface('Cart updated');status('WebTrack confirmed the exact change. Your current cart is shown on this page.');panel.appendChild(button('Guide checkout',guide));backToChat();}
       else {var started=Number(win.sessionStorage.getItem(GUIDE));if(started && Date.now()-started<1800000 && /^\/ShoppingCart\.aspx$/i.test(win.location.pathname))guide();}

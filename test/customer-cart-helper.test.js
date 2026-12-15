@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-6$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-7$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -214,17 +214,24 @@ test('a product preview already loading cannot appear over a later pending cart 
  pending=true;settle({ok:true,json:async()=>({results:[{productUrl:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283',title:'Drill',productCode:'2904-22',price:'$329.99',imageUrl:'https://images-woodsonlumber.sirv.com/test.jpg'}]})});
  await new Promise(resolve=>setImmediate(resolve));assert.equal(appended,false);
 });
+test('phone chat keeps the product recommendation context without an overlaying preview card or lookup',async()=>{
+ const chat=require('../wl-cart-chat');let fetches=0;
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:storage(),localStorage:storage(),matchMedia:()=>({matches:true}),WLCustomerCartHelper:{client:{isOpen:()=>false}},Tawk_API:{},setTimeout,clearTimeout,async fetch(){fetches++;throw Error('unexpected');}};win.top=win;
+ chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});await win.Tawk_API.onChatMessageAgent('Drill https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=221283');
+ assert.equal(fetches,0);assert.equal(chat.readFreshProduct(win).pid,'221283');
+});
 function reviewSurface() {
  class Node {constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.listeners={};this.textContent='';}appendChild(n){n.parentElement=this;this.children.push(n);return n;}remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);}setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,v){this.listeners[k]=v;}focus(){}async click(){return this.listeners.click?.({});}}
  const doc={body:new Node('body'),head:new Node('head'),createElement:tag=>new Node(tag)};
  function all(node){return [node,...node.children.flatMap(all)];}doc.getElementById=id=>[...all(doc.body),...all(doc.head)].find(n=>n.id===id)||null;
- const calls={reviews:[],posts:0,price:769},win={document:doc,location:{pathname:'/Products.aspx'},sessionStorage:storage(),Tawk_API:{minimize(){},maximize(){}}};
+ const calls={reviews:[],posts:0,price:769,maximizedHooks:0};let chatOpened=false;
+ const win={document:doc,location:{pathname:'/Products.aspx'},sessionStorage:storage(),Tawk_API:{isChatMaximized:()=>chatOpened,onChatMaximized(){calls.maximizedHooks++;},minimize(){chatOpened=false;this.onChatMinimized?.();},maximize(){chatOpened=true;this.onChatMaximized?.();}}};
  const adapter={async review(action,pid,quantity){calls.reviews.push({action,pid,quantity});return {id:'review'+calls.reviews.length,product:{pid,code:'1441328',name:'Native test item',price:calls.price,unit:'ea'},quantity,oldQuantity:0};},async confirm(){calls.posts++;return {confirmed:true};},async inspect(){return [];}};
- const client=api.createClient(win,doc,adapter);return {client,doc,calls,button:label=>all(doc.body).find(n=>n.tagName==='button'&&n.textContent===label),texts:()=>all(doc.body).map(n=>n.textContent).join(' ')};
+ const client=api.createClient(win,doc,adapter);return {client,win,doc,calls,button:label=>all(doc.body).find(n=>n.tagName==='button'&&n.textContent===label),texts:()=>all(doc.body).map(n=>n.textContent).join(' ')};
 }
 test('Back to chat preserves a reopenable request, refreshes its native price and never submits until a new confirmation',async()=>{
  const f=reviewSurface();await f.client.reviewAdd({pid:'3890'},2,'1441328');const oldConfirm=f.button('Confirm add');assert.equal(f.calls.posts,0);
- await f.button('Back to chat').click();assert.equal(f.client.isOpen(),false);assert.equal(f.button('Review cart change').hidden,false);
+ await f.button('Back to chat').click();assert.equal(f.client.isOpen(),false);assert.equal(f.button('Review cart change').hidden,true);f.win.Tawk_API.minimize();assert.equal(f.button('Review cart change').hidden,false);
  f.calls.price=800;await f.button('Review cart change').click();assert.equal(f.calls.reviews.length,2);assert.match(f.texts(),/\$8.00/);assert.equal(f.calls.posts,0);
  await oldConfirm.click();assert.equal(f.calls.posts,0);await f.button('Confirm add').click();assert.equal(f.calls.posts,1);
  await f.button('Back to chat').click();assert.ok(f.button('Cart review'));await f.client.resume();assert.equal(f.calls.reviews.length,2);assert.equal(f.calls.posts,1);
@@ -234,4 +241,9 @@ test('Where is that and the in-chat Open cart review action reopen read-only rev
  assert.equal(f.client.handleMessage('Where is that'),true);await new Promise(resolve=>setImmediate(resolve));assert.equal(f.calls.reviews.length,2);assert.equal(f.calls.posts,0);
  await f.button('Back to chat').click();assert.equal(f.client.handleMessage('Open cart review'),true);await new Promise(resolve=>setImmediate(resolve));assert.equal(f.calls.reviews.length,3);assert.equal(f.calls.posts,0);
  await f.button('Cancel').click();await f.client.resume();assert.equal(f.calls.reviews.length,3);assert.equal(f.calls.posts,0);assert.match(f.texts(),/Your cart is empty/);
+});
+test('the page review control stays out of the chat composer and existing chat hooks still run',()=>{
+ const f=reviewSurface(),launcher=f.button('Cart review');assert.equal(launcher.hidden,false);
+ f.win.Tawk_API.maximize();assert.equal(launcher.hidden,true);assert.equal(f.calls.maximizedHooks,1);
+ f.win.Tawk_API.minimize();assert.equal(launcher.hidden,false);
 });
