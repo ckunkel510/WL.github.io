@@ -19,6 +19,23 @@ const FORBIDDEN_KEYS = /cost|margin|markup|profit|supplier|vendor|economics/i;
 
 test.beforeEach(() => resetMemoryAiCatalog());
 
+test('caulk-gun compatibility wording and the gins typo find guns, never the caulk cartridge',()=>{
+ const products=[
+  {productId:'18037',productCode:'6875504',title:'DAP Silicone White 10.1oz',category:'Caulks',price:8.59},
+  {productId:'14011',productCode:'6081673',title:'9 inch Smooth Rod Caulk Gun',category:'Paint > Caulk Guns',price:4.99,detailsStatus:'available',specifications:[{name:'Cartridge Capacity',value:'300 ml 9 oz 10 oz'}]},
+  {productId:'14012',productCode:'6082119',title:'18 inch Smooth Rod Caulk Gun',category:'Paint > Caulk Guns',price:15.99,detailsStatus:'available',specifications:[{name:'Cartridge Capacity',value:'750 ml 25 oz'}]}
+ ];
+ for(const query of ['I also need a caulk gun that fits that tube','what caulk gins can you find','caulking guns','caulk gun 10.1 oz','caulk gun 10.1oz']){
+  const ranked=search.searchCatalog(products,query);assert.equal(ranked.length,2,query);assert.ok(ranked.every(r=>r.product.productId!=='18037'),query);
+ }
+ const limited=search.searchCatalog(products,'9 inch caulk gun');assert.equal(limited.length,1);assert.equal(limited[0].product.productId,'14011');
+ assert.equal(search.searchCatalog(products,'Milwaukee caulk gun').length,0);assert.equal(search.searchCatalog(products,'powered caulk gun').length,0);
+ assert.equal(search.informationalIdentifier(products,'caulk gun that fits product 6875504'),'');
+ const response=search.formatSearchResponse('caulk gun 10.1oz',search.searchCatalog(products,'caulk gun 10.1oz'));
+ assert.equal(response.compatibilityStatus,'not_verified');assert.match(response.answer,/do not verify fit/);assert.match(response.answer,/Cartridge capacity: 300 ml/);
+ assert.equal(search.searchProductGroups('caulk guns').length,0);assert.ok(search.searchProductGroups('browse caulk guns').length>0);
+});
+
 test("AI catalog strips all internal economics before storage", async () => {
   const normalized = normalizeAiProduct({
     productId: "100",

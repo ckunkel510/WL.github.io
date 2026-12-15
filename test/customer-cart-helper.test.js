@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-7$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-8$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -177,6 +177,20 @@ test('ordinary header and cached entry names share one canonical runtime without
  assert.equal(require('../wl-chat'),require('../wl-cart-chat'));assert.equal(require('../tawk-commerce-assist'),require('../wl-cart-chat'));
 });
 module.exports={fixture};
+
+test('caulk selection preserves the trailing I need 5 quantity instead of silently defaulting to one',async()=>{
+ const chat=require('../wl-cart-chat'),message='can you add the second one to my cart? I need 5';
+ for(const value of [message,'Can you add that? I need five','Add the 10.1oz caulk. I need 5 tubes','Add 2 of these. Actually I need 5'])assert.equal(chat.extractQuantity(value),5,value);
+ for(const value of ['Add it. I need 0','Add it. I need -5','Add it. I need 1001','Add it. I need 1e3','Add it. I need 1/2'])assert.equal(chat.extractQuantity(value),0,value);
+ assert.equal(chat.canUseRememberedProduct(message),false);assert.equal(chat.canUseRememberedProduct('Can you add it? I need 5'),true);
+ const reviews=[],helper={handleMessage:()=>false,isOpen:()=>false,async reviewAdd(p,n){reviews.push({p,n});return true;}};
+ const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx',href:'https://webtrack.woodsonlumber.com/Products.aspx'},sessionStorage:storage(),localStorage:storage(),WLCustomerCartHelper:{client:helper},Tawk_API:{},setTimeout,clearTimeout};win.top=win;
+ chat.init(win,{title:'Products',body:null,querySelector:()=>null,getElementById:()=>null});
+ await win.Tawk_API.onChatMessageAgent('First https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=205457 Second https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=18037 Third https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=147856');
+ await win.Tawk_API.onChatMessageVisitor(message);assert.equal(reviews.length,0);
+ await win.Tawk_API.onChatMessageAgent('DAP Silicone White 6875504 https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=18037');
+ assert.equal(reviews.length,1);assert.equal(reviews[0].p.pid,'18037');assert.equal(reviews[0].n,5);
+});
 
 test('M18 confirmation wording survives product-page navigation and does not wait for a linkless agent reply',async()=>{
  const chat=require('../wl-cart-chat'),shared=storage(),first={sessionStorage:storage(),localStorage:shared};

@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.1";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-7";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-8";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
@@ -89,6 +89,7 @@
     text = text
       .replace(/\b(that|it|this)['’]s\b/gi, "$1 is")
       .replace(/\b(?:add|put|buy|purchase)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, " ")
+      .replace(/\b(?:i|we)\s+(?:need|want|would\s+like)\s+(?:\d+(?:\.\d{1,3})?|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, " ")
       .replace(/[^a-z0-9]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -138,7 +139,6 @@
       ready: true,
       redirect: true,
       same: true,
-      second: true,
       show: true,
       take: true,
       that: true,
@@ -179,10 +179,14 @@
       nine: 9,
       ten: 10
     };
-    var match =
-      text.match(/\b(?:quantity|qty)\s*(?:of|is|:|=)?\s*([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/i) ||
-      text.match(/\b(?:add|put|buy|purchase)\s+([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/i) ||
-      text.match(/\b(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of\s+)?(?:these|those|them|items?|products?)\b/i);
+    var matches=[];
+    [
+      /\b(?:quantity|qty)\s*(?:of|is|:|=)?\s*([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,
+      /\b(?:add|put|buy|purchase)\s+([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,
+      /\b(?:i|we)\s+(?:need|want|would\s+like)\s+([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi,
+      /(?:^|[^\w./+-])([+-]?\d[\w./-]*|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of\s+)?(?:these|those|them|items?|products?|tubes?|cartridges?|pieces?)\b/gi
+    ].forEach(function(pattern){var found;while((found=pattern.exec(text)))matches.push(found);});
+    var match=matches.sort(function(a,b){return b.index-a.index;})[0];
     if (!match) return 1;
     var raw = match[1].toLowerCase();
     var quantity = numberWords[raw] || Number(raw);

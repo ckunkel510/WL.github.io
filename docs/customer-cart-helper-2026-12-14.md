@@ -43,3 +43,12 @@ The live390px check additionally found the informational product-preview card co
 The preview suppression also rechecks state after an already-running lookup resolves, preventing a slow earlier recommendation from covering a later pending cart review. A separate deferred-response regression covers this race.
 
 Phone chat no longer opens a floating informational preview card; its verified product link and recommendation context remain available. The page Cart review launcher hides while chat is maximized so it cannot cover the composer, and returns when chat is minimized. The in-chat Open cart review choice remains the direct route to a pending review. Existing chat callbacks are chained and preserved.
+
+
+## Caulk quantity and accessory search correction
+
+Explicit quantities following the selection, including “can you add the second one to my cart? I need 5”, now reach native cart review as five. An ordinal selection waits for one grounded product reply rather than reusing an earlier recommendation. Invalid or excessive quantities are rejected, and a later explicit correction takes precedence.
+
+Caulk-gun search now recognizes the longer “fits that tube” request, caulking-gun wording and the observed “caulk gins” typo. It searches actual guns before generic category navigation and excludes caulk cartridges from those results. Published cartridge capacities are included for compatibility questions; finding a gun does not claim that tube compatibility has been verified. Native cart confirmation and customer-only payment/order submission remain unchanged.
+
+Validation: focused66/66 passed; full suite1247 tests,1244 passed with the same three pre-existing failures (owned BuyNow header, PDP analytics option pattern, Products smart-search version). Syntax and diff checks passed. Cache key20261214-cart-helper-8 refreshes the canonical runtime and compatibility loaders.
