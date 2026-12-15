@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-3';
+  var VERSION = '20261214-cart-helper-4';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -298,6 +298,7 @@
     return {review:review,confirm:confirm,inspect:inspect,reviewRecovery:reviewRecovery,acknowledgeRecovery:acknowledgeRecovery};
   }
   var ERRORS={cart_changed:'Your cart changed while you were reviewing. Review the current cart before trying again.',unsaved_cart_changes:'Your visible cart has unsaved changes. Update or refresh the cart, then review again.',session_changed:'Your sign-in, account or store changed. Open your cart and review again.',price_changed:'The native price or selling unit changed. Review the item again before confirming.',review_expired:'This review expired. Review the current item again.',previous_change_unconfirmed:'A previous cart change could not be confirmed. Check your native cart before doing anything else.',product_needs_native_page:'This product needs its native options. Open the product page to choose them.',unsupported_cart:'This cart includes a line the helper cannot safely change. Use the native cart controls.',quantity_invalid:'Enter a supported quantity from 0.001 to 1,000 using the product’s selling unit. Whole units require whole quantities.',other_checkout_active:'Finish or cancel the other shopping or checkout action first.',native_identity_unavailable:'Your current WebTrack session could not be verified. Use the native cart or sign in again.'};
+  ERRORS.price_unavailable='WebTrack did not supply a confirmed selling price for this item. Open the product page or ask Woodson staff to verify it.';
   ERRORS.checkout_active='Return to the native cart before changing items. The helper cannot change a cart while checkout is open.';
   function errorText(e) { return ERRORS[e?.code || e?.message] || 'The helper could not confirm this change. Check your native cart before trying again.'; }
   function boot(win) {
@@ -376,7 +377,7 @@
     function guide() {
       if(locked)return;generation++;try{win.sessionStorage.setItem(GUIDE,String(Date.now()));}catch(_){}
       var which=stage(doc);surface('Checkout guide');
-      var messages={cart:'Review product options, selling units and quantities in your native cart. Choose Sign in or Checkout as Guest if needed, then use the native Proceed to checkout control.',details:'Choose pickup, delivery or shipping. Review your contact and address details in the website fields, then use the native Continue control.',shipping:'Review the available delivery or shipping service and its current charge. Select your preferred option in WebTrack and continue.',payment:'Choose your payment method and enter card details yourself in WebTrack’s secure payment form. Keep card numbers, bank details and passwords out of chat.',review:'Review the final items, fulfillment, tax and total. You must accept any required terms and submit the final order yourself.'};
+      var messages={cart:'Review product options, selling units and quantities in your native cart. Choose Sign in or Checkout as Guest if needed, then use the native Proceed to checkout control.',details:'Choose pickup, delivery or shipping. Complete the contact, address and any requested pickup date and time in the website fields. Follow native availability and required-field messages, then use Continue.',shipping:'Review the available delivery or shipping service and its current charge. Select your preferred option in WebTrack and continue.',payment:'Choose your payment method and enter card details yourself in WebTrack’s secure payment form. Keep card numbers, bank details and passwords out of chat.',review:'Review the final items, fulfillment, tax and total. You must accept any required terms and submit the final order yourself.'};
       panel.appendChild(element('p',messages[which]));
       var note=element('p','Card entry and final order submission stay with you.');note.dataset.muted='';panel.appendChild(note);
       if(!/^\/ShoppingCart\.aspx$/i.test(win.location.pathname))link('Open cart and checkout','/ShoppingCart.aspx');

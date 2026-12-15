@@ -1,6 +1,6 @@
 # Customer-directed cart helper
 
-The customer requested add, quantity-change and removal help followed by checkout guidance, with card entry and final order submission left to the customer. The new runtime is `wl-cart-chat.js`; the existing `wl-chat.js` remains the ordinary entry until native preview checks are complete. `headermodern.js` selects the new runtime only for `wlCartHelper=1`. This is a verification stage within the authorized release, not a rollout of the private storefront pilot. Its gates and paused suggestions stay unchanged.
+The customer authorized add, quantity-change and removal help followed by checkout guidance, with card entry, terms and final order submission left to the customer. The canonical runtime is `wl-cart-chat.js`; both older entry names are compatibility loaders, and the ordinary header loads the canonical runtime. The private storefront pilot gates and paused suggestions stay unchanged.
 
 ## Customer behavior
 
@@ -14,12 +14,15 @@ Checkout guidance follows the presence of native details, shipping, payment and 
 
 ## Validation and rollout
 
-Initial focused checks: 69 pass. Full candidate after integration/recovery checks: 1,236 tests, 1,233 pass, the same three pre-existing failures as the released base (owned Buy Now header pattern, analytics PDP-option pattern, smart-search version pattern). The latest helper suite has 21 passing checks, including sentence punctuation, strict quantities and raw native cart descriptions.
+Initial focused checks: 69 pass. Full candidate after integration/recovery checks: 1,237 tests, 1,234 pass, the same three pre-existing failures as the released base (owned Buy Now header pattern, analytics PDP-option pattern, smart-search version pattern). The helper checks include sentence punctuation, strict quantities, raw native cart descriptions, single canonical loading from cached entry names and safe refusal of zero/unconfirmed native prices.
 
 Local browser fixture using actual DOMParser/native-shaped HTML: explicit-SKU review opens; confirmed add2 -> set5 -> remove, with an unrelated quantity4 line preserved. A changed native price stops before POST. The checkout observer changes guidance when native steps change, and payment/final-review guidance stops at the customer boundary. Helper layout inspected at390px and820px. The fixture is simulated evidence.
 
-Real guest preview: exact SKU1441328/PID3890 add2 at native $7.69/ea -> set5 at $38.45 subtotal -> remove all5. Every edit used its own review and confirmation; the empty starting basket was restored. The cart guide correctly described native sign-in/guest checkout and customer-only payment/order submission. Authenticated test-account and native checkout-step verification remain required before ordinary entry changes. No order/card transaction is part of testing.
+Real guest preview: exact SKU1441328/PID3890 add2 at native $7.69/ea -> set5 at $38.45 subtotal -> remove all5. Every edit used its own review and confirmation; the empty starting basket was restored. The cart guide correctly described native sign-in/guest checkout and customer-only payment/order submission. Signed-in test account at Caldwell: exact SKU6210140/PID14906 add2 at native $5.97/ea -> set5 using sentence punctuation -> remove5. All four pre-existing lines and their quantities were preserved and restored. Native guide followed details, shipping service at $9.95, and payment; native required-field validation stayed on details. No payment method/card was selected, terms accepted, or order submitted. Final-review text was checked in the fixture and source, without advancing through payment.
 
 Rollback: revert the helper rollout commit through normal Pages deployment. Native cart changes already confirmed by customers remain their valid cart state; do not attempt mass restoration. Disabling this helper must not clear uncertainty receipts or touch the private storefront pilot.
 
 Native preview found WebTrack also assigns `.shopping-cart-item` to the noninteractive Product/Stock/Price/Quantity/Total heading. The first guest add reached native quantity2, then verification stopped rather than treating that header as a product. The parser excludes only that exact heading; other unreadable rows still fail closed. A regression covers both cases. The persisted request reconciled against quantity2 without sending another add, before the successful quantity/removal checks. Cart-line names now use the raw native description as well as the styled description.
+
+
+A native price limitation surfaced during testing: the brush returned $0.00 for the signed-in test session even though guest pricing was available earlier. The helper refuses zero/unconfirmed native prices and offers the product page or Woodson staff. It never substitutes the public catalog price for a customer price. Main Tawk instructions must defer all cart prices and success claims to the native review/confirmation and use readable text rather than raw HTML.
