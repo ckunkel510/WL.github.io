@@ -23,7 +23,7 @@
   "use strict";
 
   var VERSION = "2.0.0";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-3";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-4";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";

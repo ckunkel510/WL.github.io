@@ -26,7 +26,7 @@
   var ADDRESS_MANAGER_URL = "https://ckunkel510.github.io/WL.github.io/AddressManagement.js?v=20260707-2";
   var CONTACT_MANAGER_URL = "https://ckunkel510.github.io/WL.github.io/ContactManagement.js?v=20260707-3";
   var EMPLOYEE_CUSTOMER_URL = "https://ckunkel510.github.io/WL.github.io/EmployeeCustomerPanel.js?v=20261113-customer-drawer-1";
-  var TAWK_COMMERCE_ASSIST_URL = "https://ckunkel510.github.io/WL.github.io/wl-chat.js?v=20260924-1";
+  var TAWK_COMMERCE_ASSIST_URL = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-4";
   var QUAGGA_URL = "https://unpkg.com/quagga@0.12.1/dist/quagga.min.js";
   var DEPARTMENT_CACHE_KEY = "wl_header_departments_v1";
   var STORE_NAMES = ["Brenham", "Bryan", "Caldwell", "Lexington", "Groesbeck", "Mexia", "Buffalo"];
@@ -498,18 +498,7 @@
     if (window.WLTawkCommerceAssist || document.querySelector("script[data-wl-tawk-commerce-assist]")) return;
 
     var script = document.createElement("script");
-    // Customer-directed cart helper preview, isolated until native verification.
-    var previewFlag = new URLSearchParams(window.location.search).get('wlCartHelper');
-    var cartPreview = previewFlag === '1';
-    try {
-      if (previewFlag === '0') window.sessionStorage.removeItem('wl_customer_cart_preview_v1');
-      if (cartPreview) window.sessionStorage.setItem('wl_customer_cart_preview_v1', String(Date.now()));
-      var previewAt = Number(window.sessionStorage.getItem('wl_customer_cart_preview_v1'));
-      cartPreview = cartPreview || (previewAt > 0 && Date.now() - previewAt >= 0 && Date.now() - previewAt < 1800000);
-    } catch (_) {}
-    script.src = cartPreview
-      ? 'https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-3'
-      : TAWK_COMMERCE_ASSIST_URL;
+    script.src = TAWK_COMMERCE_ASSIST_URL;
     script.async = true;
     script.setAttribute("data-wl-tawk-commerce-assist", "true");
     document.head.appendChild(script);

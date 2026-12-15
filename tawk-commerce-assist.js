@@ -4,7 +4,7 @@
   "use strict";
 
   if (typeof module === "object" && module.exports) {
-    module.exports = require("./wl-chat.js");
+    module.exports = require("./wl-cart-chat.js");
     return;
   }
 
@@ -12,7 +12,7 @@
   if (window.WLTawkCommerceAssist || document.querySelector("script[data-wl-chat-runtime]")) return;
 
   var script = document.createElement("script");
-  script.src = "https://ckunkel510.github.io/WL.github.io/wl-chat.js?v=20260924-1";
+  script.src = "https://ckunkel510.github.io/WL.github.io/wl-cart-chat.js?v=20261214-cart-helper-4";
   script.async = true;
   script.setAttribute("data-wl-chat-runtime", "true");
   document.head.appendChild(script);

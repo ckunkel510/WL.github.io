@@ -65,6 +65,13 @@ test('quantity validation preserves requested values instead of silently clampin
  assert.equal(api.quantity(1000,'ea'),1000);assert.equal(api.quantity(2.125,'lf'),2.125);
  for(const pair of [[1.5,'ea'],[1001,'ea'],[0,'box'],[-1,'ft'],[2,'unknown'],['2.1234','lf']])assert.equal(api.quantity(...pair),null);
 });
+test('unconfirmed or zero native selling price stops before any cart POST and gives a useful fallback',async()=>{
+ for(const price of ['$0.00','Price unavailable']){
+  const f=fixture({model:{price}});await assert.rejects(f.api.review('add','3890',2),/price_unavailable/);assert.equal(f.model.posts,0);
+ }
+ assert.match(api.errorText({code:'price_unavailable'}),/confirmed selling price/);
+ assert.match(api.errorText({code:'price_unavailable'}),/Woodson staff/);
+});
 test('native five-column cart header is ignored while unreadable product-like rows still stop verification',()=>{
  const f=fixture(),page=f.cartPage(),original=page.querySelectorAll;
  const header={getAttribute:()=>null,querySelector:()=>null,querySelectorAll:s=>s==='h5'?['Product','Stock','Price','Quantity','Total'].map(textContent=>({textContent})):[]};
@@ -155,12 +162,18 @@ test('missing helper never falls through to the old automatic cart POST',async()
  const chat=require('../wl-cart-chat');let requests=0;const win={location:{origin:'https://webtrack.woodsonlumber.com',pathname:'/Products.aspx'},__WLCustomerCartLoading:Promise.resolve(null),fetch:async()=>{requests++;throw Error('unexpected');}};
  assert.equal(await chat.performProductAction(win,{body:null},{action:'add_to_cart',quantity:1},{pid:'3890',url:'https://webtrack.woodsonlumber.com/ProductDetail.aspx?pid=3890'}),false);assert.equal(requests,0);
 });
-test('preview header selects the new runtime only for deliberate opt-in, preserving ordinary customer entry',()=>{
+test('ordinary header and cached entry names share one canonical runtime without duplicate loads',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../headermodern.js'),'utf8');
  const block=source.slice(source.indexOf('  function loadTawkCommerceAssist()'),source.indexOf('  function loadAddressManager()'));
+ const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
-  const context=vm.createContext({window:win,document:doc,URLSearchParams,TAWK_COMMERCE_ASSIST_URL:'https://ckunkel510.github.io/WL.github.io/wl-chat.js?v=20260924-1'});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.equal(scripts[0].src.includes('/wl-cart-chat.js'),search==='?wlCartHelper=1');
+  const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-4$/);
  }
+ const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
+ const context=vm.createContext({window:win,document:doc});
+ for(const file of ['wl-chat.js','tawk-commerce-assist.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+ assert.equal(scripts.length,1);assert.equal(scripts[0].src,url);
+ assert.equal(require('../wl-chat'),require('../wl-cart-chat'));assert.equal(require('../tawk-commerce-assist'),require('../wl-cart-chat'));
 });
 module.exports={fixture};
