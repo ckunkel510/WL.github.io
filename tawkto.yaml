@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Woodson Customer-Safe Product and Shipping Tools
-  version: 12.3.0
+  version: 12.4.0
   description: Search the current Woodson Lumber & Hardware online catalog, browse verified WebTrack product groups, and check UPS shipping for one exact product. This API exposes customer-facing data only and never exposes cost, margin, markup, profit, supplier, vendor, package dimensions, or advertising-economics data.
 
 servers:
@@ -52,9 +52,9 @@ paths:
         to look for the Woodson cart confirmation on the page. Never say an item was added
         unless that on-page confirmation appears.
 
-        Prices are public catalog references only (priceBasis=public_catalog and
-        customerPriceVerified=false). Never quote numeric product prices in chat or
-        treat them as account pricing. Product results automatically open the Woodson visual detail view on WebTrack.
+        Numeric product prices are deliberately omitted (priceBasis=website_session_required
+        and customerPriceVerified=false). Never quote or invent a product price in chat.
+        Product results automatically open the Woodson visual detail view on WebTrack.
         The View product details option reopens photos, published facts and native website-session prices.
         Clear photo/price follow-ups to already returned products use the local view;
         acknowledge it without another search unless the visitor names a new product. Do not send account prices or baskets to AI.
@@ -211,10 +211,12 @@ paths:
                                 type: string
                         brand:
                           type: string
-                        price:
+                        priceBasis:
                           type: string
-                        salePrice:
-                          type: string
+                          enum: [website_session_required]
+                        customerPriceVerified:
+                          type: boolean
+                          enum: [false]
                         availability:
                           type: string
                         productUrl:

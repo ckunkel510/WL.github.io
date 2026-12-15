@@ -28,7 +28,8 @@ test("an exact SKU plus a specification question reaches the published product d
     assert.equal(response.body.results.length, 1);
     assert.equal(response.body.results[0].productId, "3890");
     assert.equal(response.body.results[0].detailsStatus, "available");
-    assert.equal(response.body.results[0].price, "$7.69");
+    assert.equal(response.body.results[0].price, undefined);
+    assert.equal(response.body.results[0].priceBasis, "website_session_required");
     assert.match(response.body.answer, /Bristle Material: Stainless Steel/);
     assert.match(response.body.answer, /Handle Material: Wood/);
     assert.equal(calls, 1);
@@ -80,4 +81,19 @@ test('catalog storage, published details and final response all filter internal 
   const output=handler._test.publicProduct(raw,1);assert.doesNotMatch(JSON.stringify(output),/123\.45|40%/);assert.deepEqual(output.features,['Water resistant']);assert.equal(output.priceBasis,'public_catalog');assert.equal(output.customerPriceVerified,false);assert.equal(output.price,'$7.69');
  }
  assert.equal(catalog.normalizeAiProduct({...product,description:'Stainless steel with a hardwood handle'}).description,'Stainless steel with a hardwood handle');
+});
+
+
+test('chat search and every product action omit numeric catalog prices while storefront serialization stays intact',()=>{
+ const rows=[{...product,salePrice:6.49},{...product,productId:'3893',productCode:'7654321',title:'Another Grill Brush',price:15.79}];
+ const ranked=handler._test.searchCatalog(rows,'grill brush');
+ const responses=[handler._test.formatSearchResponse('grill brush',ranked),handler._test.formatProductActionResponse('grill brush',ranked,'add_to_cart')];
+ for(const action of ['view_product','add_to_cart'])responses.push(handler._test.formatProductActionResponse('1441328',handler._test.searchCatalog(rows,'1441328'),action));
+ for(const reply of responses){
+  assert.ok(reply.results.length);
+  for(const p of reply.results){assert.equal(p.price,undefined);assert.equal(p.salePrice,undefined);assert.equal(p.priceBasis,'website_session_required');assert.equal(p.customerPriceVerified,false);}
+  assert.doesNotMatch(JSON.stringify(reply),/7\.69|6\.49|15\.79/);
+  assert.doesNotMatch(reply.answer,/View product image|sending this item|Prices shown/);
+ }
+ const storefront=handler._test.publicProduct(rows[0],1);assert.equal(storefront.price,'$7.69');assert.equal(storefront.salePrice,'$6.49');
 });

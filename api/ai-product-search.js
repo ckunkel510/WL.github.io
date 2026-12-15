@@ -402,6 +402,13 @@ function publicProduct(product, rank) {
   };
 }
 
+// AI replies cannot verify the visitor's account price. Keep numeric catalog
+// prices available to the separate storefront serializer, but out of chat tools.
+function chatProduct(product, rank) {
+  const { price, salePrice, ...result } = publicProduct(product, rank);
+  return { ...result, priceBasis: 'website_session_required' };
+}
+
 function selectRelevantMatches(ranked, limit = 3, query = "") {
   if (!Array.isArray(ranked) || !ranked.length) return [];
   const top = ranked[0];
@@ -432,16 +439,13 @@ function selectRelevantMatches(ranked, limit = 3, query = "") {
 
 function resultLine(product, index) {
   const code = product.productCode ? `${product.productCode} — ` : "";
-  const displayPrice = product.salePrice || product.price;
-  const price = displayPrice ? ` — ${displayPrice}` : "";
-  const image = product.imageUrl ? `\n[View product image](${product.imageUrl})` : "";
   const link = product.productUrl ? `\n[View product details](${product.productUrl})` : "";
-  return `${index + 1}. ${code}${product.title}${price}${image}${link}`;
+  return `${index + 1}. ${code}${product.title}${link}`;
 }
 
 function formatSearchResponse(query, ranked) {
   const selected = selectRelevantMatches(ranked, 3, query);
-  const results = selected.map((entry, index) => publicProduct(entry.product, index + 1));
+  const results = selected.map((entry, index) => chatProduct(entry.product, index + 1));
   if (!results.length) {
     return {
       success: true,
@@ -472,7 +476,7 @@ function formatProductActionResponse(query, ranked, action) {
   const exact = ranked.find((entry) => entry.exactIdentifier && entry.product && entry.product.productUrl);
   if (!exact) {
     const alternatives = selectRelevantMatches(ranked, 3, query);
-    const results = alternatives.map((entry, index) => publicProduct(entry.product, index + 1));
+    const results = alternatives.map((entry, index) => chatProduct(entry.product, index + 1));
     if (results.length) {
       return {
         success: true,
@@ -503,14 +507,14 @@ function formatProductActionResponse(query, ranked, action) {
     };
   }
 
-  const result = publicProduct(exact.product, 1);
+  const result = chatProduct(exact.product, 1);
   const introduction = action === "add_to_cart"
-    ? "I'm sending this item to your WebTrack cart now. Please look for the cart confirmation on this page; do not rely on this message alone. No order will be placed:"
+    ? "Review this item, quantity and current website price on the page, then choose Confirm add. Please look for the cart confirmation; no cart change has been confirmed by this tool. No order will be placed:"
     : "Opening this product in WebTrack:";
   const answer = [
     introduction,
     resultLine(result, 0),
-    "Prices shown are Woodson's current published online prices. Branch inventory is confirmed separately."
+    "Open the visual product view for your current website-session price. No product price is supplied to this chat tool."
   ].join("\n");
 
   return {
@@ -688,6 +692,7 @@ module.exports._test = {
   searchProductGroups,
   selectRelevantMatches,
   setCorsHeaders,
+  chatProduct,
   sensitiveResponse,
   tokens
 };

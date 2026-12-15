@@ -80,3 +80,8 @@ Review of the lumber tests also exposed a class mismatch: a broad dimensional po
 Focused84checks passed. Full1260tests/1257passed with the same three pre-existing failures. Syntax/diff checks passed. Native-shaped phone visual verification and live checks follow the final layout adjustment. Cachekey20261214-cart-helper-10; tool schema12.3.
 
 Final local verification:84 focused checks passed; full1260/1257pass with the same3baseline failures. The phone390px and tablet820px browser fixture verified automatic image/native-price/facts/specification view, independent body scrolling with an unobstructed Back to chat footer, direct photo/price follow-ups, and optional ten-unit add review. Native POST count remained zero throughout browsing and cancelled review.
+
+
+## Chat price source correction
+
+A live photo/price follow-up test showed the AI could still quote a public catalog price despite the no-price instruction, while the visual card correctly displayed the native signed-in price. Ordinary chat search and both action responses now omit numeric catalog price/sale-price fields and amounts in generated answer lines, explicitly requiring website-session pricing. The separate storefront serializer and marketing candidates keep their existing public catalog behavior. Verified photo URLs stay structured for the local visual view, without adding image-file links to the chat answer. Native pricing, confirmation and cart mutations remain unchanged.
