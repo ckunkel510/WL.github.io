@@ -38,7 +38,7 @@
   }
   function url(value){
     var v=normalize(value);if(!v)return '';
-    var path=v.kind==='group'?v.url:v.kind==='cart' || v.kind==='list'?STORE+'/ShoppingCart.aspx':v.kind==='add'?STORE+'/ProductDetail.aspx?pid='+v.ref.pid:STORE+'/Products.aspx';
+    var path=v.kind==='group'?v.url:v.kind==='cart' || v.kind==='list'?STORE+'/ShoppingCart.aspx':v.kind==='add'?STORE+'/ProductDetail.aspx?pid='+v.ref.pid:STORE+'/ProductDetail.aspx?pid='+v.refs[0].pid;
     var fragment=encodeURIComponent(JSON.stringify(v));return fragment.length<=6500?path+PREFIX+fragment:'';
   }
   function decode(hash){try{if(!String(hash).startsWith(PREFIX) || hash.length>6520)return null;return normalize(JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))));}catch(_){return null;}}
@@ -78,7 +78,7 @@
   function initWix(win,doc,chat){
     if(!WIX.includes(win.location.origin) || win.top!==win || win.__WLWixChatShopping)return false;
     win.__WLWixChatShopping=true;
-    doc.documentElement?.setAttribute('data-wl-shopping-bridge','20261215-3');
+    doc.documentElement?.setAttribute('data-wl-shopping-bridge','20261215-4');
     doc.documentElement?.setAttribute('data-wl-shopping-transport',typeof win.addEventListener==='function'?'events':'callbacks');
     var tawk=win.Tawk_API=win.Tawk_API || {},seq=0,pending=null,refs=[],notice=null,moving=false;
     function sync(){chat.syncTawkPageContext(tawk,win,doc);}
