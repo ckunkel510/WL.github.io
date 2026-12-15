@@ -52,3 +52,18 @@ Explicit quantities following the selection, including “can you add the second
 Caulk-gun search now recognizes the longer “fits that tube” request, caulking-gun wording and the observed “caulk gins” typo. It searches actual guns before generic category navigation and excludes caulk cartridges from those results. Published cartridge capacities are included for compatibility questions; finding a gun does not claim that tube compatibility has been verified. Native cart confirmation and customer-only payment/order submission remain unchanged.
 
 Validation: focused66/66 passed; full suite1247 tests,1244 passed with the same three pre-existing failures (owned BuyNow header, PDP analytics option pattern, Products smart-search version). Syntax and diff checks passed. Cache key20261214-cart-helper-8 refreshes the canonical runtime and compatibility loaders.
+
+
+## Visual shopping list and website-session pricing
+
+The helper accepts up to ten lines with explicit quantities, such as `5 x SKU 6875504`, pasted in WebTrack chat or the Paste a shopping list editor. Matching progress appears immediately in the page review. Exact SKUs can be selected automatically; descriptions show verified candidates for deliberate choice. Missing quantities, unclear matches and missing products stay visible. The customer reviews the selected subset, native selling units, cumulative quantities and current website-session prices before one Confirm add selected items action. No products are added during matching or review.
+
+The batch rechecks the whole basket, account/store identity and all approved prices before the first native add. It adds sequentially under the existing shared cart locks and proves each change against the complete expected basket. It stops on the first failure or uncertainty, reports confirmed progress and does not replay the list. Supported unit/options/pallet/policy restrictions remain in force. Payment, terms and final order submission remain customer-only.
+
+Product review uses native website prices in the current browser, including signed-in prices, instead of the public catalog price. Product photos use verified public catalog images. Account prices, identity and private baskets stay in the browser and are not sent to the product API or AI. The public API explicitly labels its price basis as public_catalog/customerPriceVerified=false. Tawk instructions direct product price requests to the visual price review and avoid numeric product-price quotes in chat.
+
+Customer catalog storage, published description/specification enrichment and final response formatting now filter internal economics embedded in text as well as unknown fields. Tests cover Cost, COGS, supplier/vendor/dealer pricing, margin and markup, including encoded/zero-width text. Ordinary selling prices and customer-facing product facts remain available. No internal cost feed or additional service credentials were connected.
+
+Validation so far:78 focused checks passed. The native-shaped browser fixture passed ambiguous choice, missing-item exclusion, native-price review and one-confirmation ten-item add with quantities1–10 while preserving an original basket line. Phone390px review inspected and viewport reset. Live signed-in verification follows deployment. Cache key20261214-cart-helper-9.
+
+Full validation:1254 tests,1251 passed, with the same three known baseline failures (owned BuyNow header, PDP analytics option pattern and Products smart-search version).78 focused checks passed. Source syntax and diff checks passed.

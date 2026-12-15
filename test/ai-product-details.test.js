@@ -71,3 +71,13 @@ test("an ordinary catalog miss offers clarification without claiming a transfer 
   assert.doesNotMatch(response.answer, /connect you|transferr|\[option\]/i);
   assert.match(response.answer, /source or quote/i);
 });
+
+
+test('catalog storage, published details and final response all filter internal economics embedded in text',()=>{
+ for(const secret of ['Co&#115;t: $123.45','Co\u200bst: $123.45','Cost: $123.45','COGS $123.45','Vendor $123.45','Dealer price $123.45','Supplier price $123.45','Margin 40%','Mark-up 40%','Wholesale pricing $123.45']){
+  const raw={...product,description:secret,cost:123.45,detailsStatus:'available',features:[secret,'Water resistant'],specifications:[{name:'Cost',value:'$123.45'},{name:'Material',value:'Steel'},{name:'Notes',value:secret}]};
+  assert.equal(catalog.normalizeAiProduct(raw).description,'');const details=publishedDetails(raw,'3890');assert.deepEqual(details.specifications,[{name:'Material',value:'Steel'}]);
+  const output=handler._test.publicProduct(raw,1);assert.doesNotMatch(JSON.stringify(output),/123\.45|40%/);assert.deepEqual(output.features,['Water resistant']);assert.equal(output.priceBasis,'public_catalog');assert.equal(output.customerPriceVerified,false);assert.equal(output.price,'$7.69');
+ }
+ assert.equal(catalog.normalizeAiProduct({...product,description:'Stainless steel with a hardwood handle'}).description,'Stainless steel with a hardwood handle');
+});

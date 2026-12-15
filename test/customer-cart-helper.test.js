@@ -11,7 +11,7 @@ function fixture(options={}) {
  function product(pid){const input={id:'ctl00_PageBody_productDetail_ctl00_qty_'+pid,name:'ctl00$PageBody$productDetail$ctl00$qty_'+pid,value:'1'};
   const state={id:input.id+'_ClientState',name:input.id+'_ClientState',value:'{"enabled":true}'};
   const add=control('ctl00_PageBody_productDetail_ctl00_AddProductButton','ctl00$PageBody$productDetail$ctl00$AddProductButton');
-  const f=form('product',pid,[input,state]);const price=model.price,unit=model.unit,code=model.code;
+  const f=form('product',pid,[input,state]);const detail=model.products?.[pid] || {},price=detail.price || model.price,unit=detail.unit || model.unit,code=detail.code || model.code;
   return signed({querySelector:s=>s==='form'?f:s==='[id$="_AddProductButton"]'?add:s.includes('input[id$="_qty_')?input:s==='.productPerSegment'?{textContent:unit}:s==='.productPriceSegment'?{textContent:price}:s.includes('.productDescriptionOnThisPageFull')?{textContent:'Native grill brush'}:null,querySelectorAll:s=>s==='.formPageHeader'?[{textContent:'Product Code: '+code}]:[],getElementById:id=>id===state.id?state:null});
  }
  function cartPage(items=model.items){let controls=[];
@@ -32,12 +32,12 @@ function fixture(options={}) {
    model.posts++;const body=new URLSearchParams(opts.body),target=body.get('__EVENTTARGET');
    const kind=u.pathname==='/ProductDetail.aspx'?'product':'cart';assert.equal(body.get('__VIEWSTATE'),model.tokens.get(kind+pid));
    assert.equal(opts.credentials,'same-origin');assert.match(opts.headers['Content-Type'],/application\/x-www-form-urlencoded/);
-   if(/\$AddProductButton$/.test(target)){const n=Number(body.get('ctl00$PageBody$productDetail$ctl00$qty_'+pid));const state=JSON.parse(body.get('ctl00_PageBody_productDetail_ctl00_qty_'+pid+'_ClientState'));assert.equal(state.valueAsString,String(n));let line=model.items.find(i=>i.pid===pid);if(line)line.quantity+=n;else model.items.push({pid,quantity:n,unit:model.unit,code:model.code});}
+   if(/\$AddProductButton$/.test(target)){const n=Number(body.get('ctl00$PageBody$productDetail$ctl00$qty_'+pid));const state=JSON.parse(body.get('ctl00_PageBody_productDetail_ctl00_qty_'+pid+'_ClientState'));assert.equal(state.valueAsString,String(n));let line=model.items.find(i=>i.pid===pid);if(line)line.quantity+=n;else model.items.push({pid,quantity:n,unit:model.products?.[pid]?.unit || model.unit,code:model.products?.[pid]?.code || model.code});}
    else if(/\$refQty_\d+$/.test(target)){const p=target.match(/refQty_(\d+)/)[1],key=[...body.keys()].find(k=>k.endsWith('$qty_'+p));model.items.find(i=>i.pid===p).quantity=Number(body.get(key));const stateKey=[...body.keys()].find(k=>k.endsWith('_qty_'+p+'_ClientState'));assert.equal(JSON.parse(body.get(stateKey)).valueAsString,body.get(key));}
    else if(/\$del_\d+$/.test(target)){const p=target.match(/del_(\d+)/)[1];model.items=model.items.filter(i=>i.pid!==p);}
    else throw Error('Unexpected mutation target');
    if(options.changeOther)model.items.find(i=>i.pid==='9000').quantity++;
-   if(options.timeoutAfterPost)throw Error('Network interrupted after send');
+   if(options.timeoutAfterPost===true || options.timeoutAfterPost===model.posts)throw Error('Network interrupted after send');
   }
   if(u.pathname==='/ShoppingCart.aspx'){model.reads++;page=cartPage();}
   else if(u.pathname==='/ProductDetail.aspx')page=product(pid);
@@ -168,7 +168,7 @@ test('ordinary header and cached entry names share one canonical runtime without
  const url=source.match(/var TAWK_COMMERCE_ASSIST_URL = "([^"]+)"/)[1];
  for(const search of ['', '?wlCartHelper=1','?wlCartHelper=0']){const scripts=[],win={location:{search}},doc={querySelector:()=>null,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
   const context=vm.createContext({window:win,document:doc,TAWK_COMMERCE_ASSIST_URL:url});vm.runInContext(block,context);context.loadTawkCommerceAssist();
-  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-8$/);
+  assert.equal(scripts.length,1);assert.match(scripts[0].src,/wl-cart-chat\.js\?v=20261214-cart-helper-9$/);
  }
  const scripts=[],win={},doc={querySelector:()=>scripts.length>0,createElement:()=>({setAttribute(){}}),head:{appendChild:s=>scripts.push(s)}};
  const context=vm.createContext({window:win,document:doc});
@@ -260,4 +260,49 @@ test('the page review control stays out of the chat composer and existing chat h
  const f=reviewSurface(),launcher=f.button('Cart review');assert.equal(launcher.hidden,false);
  f.win.Tawk_API.maximize();assert.equal(launcher.hidden,true);assert.equal(f.calls.maximizedHooks,1);
  f.win.Tawk_API.minimize();assert.equal(launcher.hidden,false);
+});
+
+test('pasted list separates quantities from product dimensions and preserves missing or invalid amounts for review',()=>{
+ const parsed=api.parseList('Can you add these to my cart?\n5 x SKU 6875504\n1 x 9 inch caulk gun\n2x4x8 lumber qty 12\nSKU 1441328 x 2');
+ assert.equal(parsed.rows.length,4);assert.deepEqual(parsed.rows.map(r=>r.quantity),['5','1','12','2']);assert.equal(parsed.rows[0].code,'6875504');assert.equal(parsed.rows[2].query,'2x4x8 lumber');
+ assert.equal(api.parseList('Can you add these to cart?\n10.1oz caulk\n2 inch screws').rows[1].quantity,'');
+ assert.equal(api.parseList('Can you add these to cart?\nSKU 6875504\n-5 x caulk').rows[0].quantity,'');
+ assert.equal(api.parseList('Can you add these to cart?\nSKU 6875504\n-5 x caulk').rows[1].quantity,'-5');
+ assert.equal(api.parseList('Do not add these to cart\n5 x caulk\n1 x gun'),null);
+ assert.ok(api.parseList(Array.from({length:11},(_,i)=>'1 x SKU '+i).join('\n'),true).error);
+ assert.equal(api.parseList('5 x silicone\n1 x gun').rows.length,2);
+ assert.equal(api.parseList('A general question\nabout products'),null);
+});
+test('batch review uses native signed-in prices, reads only, then one confirmation adds ten distinct items and preserves the basket',async()=>{
+ const products=Object.fromEntries(Array.from({length:10},(_,i)=>[String(100+i),{code:'TEST'+i,price:'$'+(i+1)+'.25'}]));
+ const f=fixture({model:{products}}),refs=Object.keys(products).map(pid=>({pid,code:products[pid].code,quantity:2}));
+ const plan=await f.api.reviewBatch(refs);assert.equal(f.model.posts,0);assert.equal(plan.entries.length,10);assert.equal(plan.entries[0].product.price,125);assert.match(plan.entries[0].product.priceLabel,/signed-in/);
+ const progress=[],result=await f.api.confirmBatch(plan.id,p=>progress.push(p));assert.equal(result.confirmed,true);assert.equal(f.model.posts,10);assert.equal(f.model.items.length,11);assert.equal(f.model.items[0].quantity,4);
+ assert.equal(progress.filter(p=>p.phase==='adding').length,10);assert.ok(f.model.items.slice(1).every(i=>i.quantity===2));
+ await assert.rejects(f.api.confirmBatch(plan.id),/review_expired/);assert.equal(f.model.posts,10);
+});
+test('batch preflights every approved price before the first POST and never replaces a zero price with a catalog price',async()=>{
+ for(const next of ['$9.00','$0.00']){
+  const products={'100':{code:'FIRST',price:'$2.00'},'101':{code:'SECOND',price:'$3.00'}};const f=fixture({model:{products}});
+  const plan=await f.api.reviewBatch([{pid:'100',quantity:1},{pid:'101',quantity:5}]);products['101'].price=next;
+  await assert.rejects(f.api.confirmBatch(plan.id),/price_changed|price_unavailable/);assert.equal(f.model.posts,0);
+ }
+});
+test('a partly applied batch stops on uncertainty and cannot replay confirmed lines or continue past the unconfirmed send',async()=>{
+ const f=fixture({timeoutAfterPost:2,model:{products:{'100':{code:'FIRST'},'101':{code:'SECOND'},'102':{code:'THIRD'}}}});
+ const plan=await f.api.reviewBatch(['100','101','102'].map(pid=>({pid,quantity:1})));
+ let failure;try{await f.api.confirmBatch(plan.id);}catch(e){failure=e;}assert.equal(failure.confirmedItems.length,1);assert.equal(f.model.posts,2);assert.ok(f.local.getItem('wl_customer_cart_pending_v1'));assert.equal(f.model.items.some(i=>i.pid==='102'),false);
+ await assert.rejects(f.api.confirmBatch(plan.id),/review_expired/);assert.equal(f.model.posts,2);
+});
+test('batch refuses stale baskets, changed account or store, duplicate targets and invalid selling quantities without POST',async()=>{
+ for(const change of [f=>f.model.items[0].quantity++,f=>f.model.user='other-test-user',f=>f.model.branch='4']){
+  const f=fixture(),plan=await f.api.reviewBatch([{pid:'3890',quantity:2}]);change(f);await assert.rejects(f.api.confirmBatch(plan.id),/cart_changed|session_changed/);assert.equal(f.model.posts,0);
+ }
+ const f=fixture();await assert.rejects(f.api.reviewBatch([{pid:'3890',quantity:1},{pid:'3890',quantity:2}]),/list_invalid/);
+ for(const n of [0,-2,1001,1.2])await assert.rejects(f.api.reviewBatch([{pid:'3890',quantity:n}]),/quantity_invalid/);assert.equal(f.model.posts,0);
+});
+test('read-only visual product quotes use the website price and do not emit account or basket data to an external service',async()=>{
+ const f=fixture({model:{price:'$6.43'}}),rows=await f.api.quoteProducts([{pid:'3890',code:'1441328'}]);assert.equal(rows[0].product.price,643);assert.match(rows[0].product.priceLabel,/signed-in/);assert.equal(f.model.posts,0);
+ assert.ok(f.model.requests.every(r=>new URL(r.url).hostname==='webtrack.woodsonlumber.com' || /blocked-products.json$/.test(r.url)));
+ const guest=fixture({guest:true});const result=await guest.api.quoteProducts([{pid:'3890'}]);assert.equal(result[0].product.priceLabel,'Website price');
 });

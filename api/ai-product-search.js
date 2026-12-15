@@ -2,6 +2,7 @@
 
 const { getAiCatalogProducts } = require("./ai-product-catalog");
 const { enrichProduct, detailLines } = require("../lib/ai-product-details");
+const { customerText } = require('../lib/customer-product-data');
 const { departments = [] } = require("../webtrack-departments.json");
 
 const STOP_WORDS = new Set([
@@ -18,7 +19,7 @@ const NUMBER_WORDS = new Map([
   ["twelve", "12"], ["sixteen", "16"]
 ]);
 const GROUP_INTENT = /\b(?:browse|categories|category|department|group|shop|show\s+(?:me\s+)?all|where\s+can\s+i\s+(?:browse|find|shop))\b/i;
-const SENSITIVE_REQUEST = /\b(?:average\s+cost|avg\.?\s+cost|cost\s+basis|dealer\s+cost|invoice\s+cost|landed\s+cost|product\s+cost|purchase\s+cost|wholesale\s+cost|what\s+(?:do|did)\s+(?:you|woodson)\s+pay|margin|markup|profit|supplier\s+price|vendor\s+price)\b/i;
+const SENSITIVE_REQUEST = /\b(?:cogs|unit\s+cost|(?:your|our)\s+cost|cost\s+price|buying\s+price|wholesale\s+price|average\s+cost|avg\.?\s+cost|cost\s+basis|dealer\s+cost|invoice\s+cost|landed\s+cost|product\s+cost|purchase\s+cost|wholesale\s+cost|what\s+(?:do|did)\s+(?:you|woodson)\s+pay|margin|markup|profit|supplier\s+price|vendor\s+price)\b/i;
 const WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
 
 function setCorsHeaders(req, res) {
@@ -364,24 +365,26 @@ function publicProduct(product, rank) {
     rank,
     productId: product.productId,
     productCode: product.productCode,
-    title: product.title,
-    description: product.description,
-    brand: product.brand,
+    title: customerText(product.title,180),
+    description: customerText(product.description,1800),
+    brand: customerText(product.brand,100),
     price: money(product.price),
     salePrice: money(product.salePrice),
     availability: product.availability,
     productUrl: product.productUrl,
     imageUrl: product.imageUrl,
-    category: product.category,
+    category: customerText(product.category,260),
     gtin: product.gtin,
     mpn: product.mpn,
     ...(product.detailsStatus ? {
       detailsStatus: product.detailsStatus,
-      features: product.features || [],
-      specifications: product.specifications || [],
+      features: (product.features || []).map(value=>customerText(value,300)).filter(Boolean).slice(0,20),
+      specifications: (product.specifications || []).map(row=>({name:customerText(row?.name,100),value:customerText(row?.value,400)})).filter(row=>row.name && row.value).slice(0,30),
       detailSource: product.detailSource || "",
       detailsCheckedAt: product.detailsCheckedAt || ""
-    } : {})
+    } : {}),
+    priceBasis: 'public_catalog',
+    customerPriceVerified: false
   };
 }
 
