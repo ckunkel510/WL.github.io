@@ -22,12 +22,13 @@
 })(function () {
   "use strict";
 
-  var VERSION = "2.0.0";
-  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-4";
+  var VERSION = "2.0.1";
+  var CART_HELPER_URL = "https://ckunkel510.github.io/WL.github.io/CustomerCartHelper.js?v=20261214-cart-helper-5";
   var WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
   var PRODUCT_SEARCH_API = "https://wl-upsrates.vercel.app/api/ai-product-search";
   var INTENT_KEY = "wl_tawk_commerce_intent_v1";
   var LAST_PRODUCT_KEY = "wl_tawk_last_product_v1";
+  var PUBLIC_PRODUCT_KEY = "wl_tawk_public_product_v1";
   var INTENT_MAX_AGE_MS = 3 * 60 * 1000;
   var LAST_PRODUCT_MAX_AGE_MS = 15 * 60 * 1000;
   var ACTION_DEDUP_MS = 30 * 1000;
@@ -86,6 +87,7 @@
     if (!text) return false;
 
     text = text
+      .replace(/\b(that|it|this)['’]s\b/gi, "$1 is")
       .replace(/\b(?:add|put|buy|purchase)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, " ")
       .replace(/[^a-z0-9]+/g, " ")
       .replace(/\s+/g, " ")
@@ -111,6 +113,7 @@
       id: true,
       in: true,
       into: true,
+      is: true,
       it: true,
       item: true,
       just: true,
@@ -123,6 +126,8 @@
       of: true,
       on: true,
       one: true,
+      ok: true,
+      okay: true,
       open: true,
       page: true,
       place: true,
@@ -149,6 +154,9 @@
       will: true,
       with: true,
       would: true,
+      yeah: true,
+      yep: true,
+      yes: true,
       you: true
     };
     var remaining = text ? text.split(" ").filter(function (token) {
@@ -573,28 +581,32 @@
 
   function rememberProduct(win, product) {
     if (!product || !product.pid || !product.url) return;
-    safeStorage(win, LAST_PRODUCT_KEY, "set", JSON.stringify({
+    var record = JSON.stringify({
       pid: product.pid,
       url: product.url,
       createdAt: Date.now()
-    }));
+    });
+    safeStorage(win, LAST_PRODUCT_KEY, "set", record);
+    // Public recommendation only, so a no-opener product tab can match it.
+    // Never use this shared fallback on a listing or a different product page.
+    try { win.localStorage.setItem(PUBLIC_PRODUCT_KEY, record); } catch (_) {}
   }
 
   function readFreshProduct(win) {
-    var raw = safeStorage(win, LAST_PRODUCT_KEY, "get");
-    if (!raw) return null;
-
-    try {
-      var stored = JSON.parse(raw);
-      if (!stored || !stored.createdAt || Date.now() - stored.createdAt > LAST_PRODUCT_MAX_AGE_MS) {
-        safeStorage(win, LAST_PRODUCT_KEY, "remove");
-        return null;
-      }
-      return safeProductUrl(stored.url);
-    } catch (error) {
-      safeStorage(win, LAST_PRODUCT_KEY, "remove");
-      return null;
+    function fresh(raw) {
+      try {
+        var record=JSON.parse(raw || 'null'), age=Date.now()-Number(record?.createdAt);
+        return record?.createdAt && age>=0 && age<LAST_PRODUCT_MAX_AGE_MS ? safeProductUrl(record.url) : null;
+      } catch (_) { return null; }
     }
+    var current=safeProductUrl(win.location?.href || '');
+    var sessionProduct=fresh(safeStorage(win,LAST_PRODUCT_KEY,'get'));
+    if(sessionProduct && (!current || current.pid===sessionProduct.pid))return sessionProduct;
+    safeStorage(win,LAST_PRODUCT_KEY,'remove');
+    try {
+      var shared=fresh(win.localStorage.getItem(PUBLIC_PRODUCT_KEY));
+      return current && shared && current.pid===shared.pid ? shared : null;
+    } catch (_) { return null; }
   }
 
   function safeImageUrl(value) {
@@ -893,7 +905,8 @@
       var useRememberedProduct = canUseRememberedProduct(payload);
       if (recentProduct && useRememberedProduct) {
         safeStorage(win, INTENT_KEY, "remove");
-        performProductAction(win, doc, intent, recentProduct);
+        clearProductPreview(doc);
+        await performProductAction(win, doc, intent, recentProduct);
         return;
       }
 
@@ -935,6 +948,8 @@
         loadProductPreview(win, doc, products[0]);
       } else if (products.length > 1) {
         clearProductPreview(doc);
+        safeStorage(win, LAST_PRODUCT_KEY, "remove");
+        try { win.localStorage.removeItem(PUBLIC_PRODUCT_KEY); } catch (_) {}
       }
 
       if (!intent) return;
