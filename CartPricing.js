@@ -1,7 +1,7 @@
 /* Customer presentation and native price receipt bridge. Prices come from our server. */
 (function(root,factory){'use strict';var core=factory();if(typeof module==='object'&&module.exports)module.exports=core;else core.boot(root);})(typeof window==='object'?window:null,function(){
   'use strict';
-  var BUILD='20261113-automatic-pricing-4', API='https://wl-upsrates.vercel.app/api/cart-pricing';
+  var BUILD='20261215-paid-delivery-1', API='https://wl-upsrates.vercel.app/api/cart-pricing';
   var KEY='wl_merchandise_pricing_v1', CART='wl_merchandise_cart_v1', ADDRESS='wl_pricing_original_address_v1';
   var LIGHT_IDS=["255014","255026","255051","255085","255099","255117","255120","255139","255149","255155","255156","255159","268610","268611","268612","268613","268618","268622","268623","276803","276804","276805","276806","276807","276808","276809","276810","276811","276813","276814","276815","276816","276817","276818","276819","276820","276821","276822","276823","276824","276825","276870","276871","254983","254985","268621"];
   function text(value){return String(value || '').replace(/\s+/g,' ').trim();}
@@ -16,6 +16,14 @@
       retry:function(revision){if(revision===sequence)fingerprint='';},
       invalidate:function(){fingerprint='';sequence++;}
     };
+  }
+  function deliveryCartSubtotal(offer,items){
+    var expected=String(offer?.cartSignature || '').split('|').map(function(line){return line.split(':').slice(0,3).join(':');}).sort().join('|');
+    var actual=items.map(function(p){return [p.productId,p.productCode,p.quantity].join(':');}).sort().join('|');
+    if(!expected || expected!==actual || items.some(function(p){return !Number.isSafeInteger(p.netLineTotalCents) || p.netLineTotalCents<0;}))throw Error('The current cart needs a fresh delivery quote.');
+    var subtotal=items.reduce(function(sum,p){return sum+p.netLineTotalCents;},0);
+    if(!Number.isSafeInteger(subtotal) || subtotal<0)throw Error('The merchandise amount could not be confirmed.');
+    return subtotal;
   }
   function readCart(doc){
     return Array.from(doc.querySelectorAll('.shopping-cart-item')).map(function(row){
@@ -127,6 +135,11 @@
       if(!response.ok)throw Error('Cart unavailable.');var page=new win.DOMParser().parseFromString(await response.text(),'text/html');
       var items=readCart(page);if(!items.length || items.some(function(p){return p.netLineTotalCents===null;}))throw Error('Cart prices unavailable.');return items;
     }
+    async function deliverySubtotal(offer){
+      // Capture the actual merchandise amount before native delivery rules
+      // can add offsetting order lines. Never use an old cart estimate.
+      return deliveryCartSubtotal(offer,await freshCart());
+    }
     async function prepareNativeSubmit(mode){
       try{
         var cached=load(CART),context=await win.WLShippingOffer?.pricingContext?.();
@@ -189,7 +202,7 @@
       if(guide && r.mode!=='ship'){guide.querySelector('h1').textContent=r.mode==='pickup'?'Pickup & total':'Delivery & total';guide.querySelector('p').textContent='Review your savings and total before payment.';}
     }
     function schedule(){win.clearTimeout(timer);timer=win.setTimeout(function(){refreshCart();renderNative();},150);}
-    win.WLCartPricing={version:BUILD,receipt:receipt,prepareNativeSubmit:prepareNativeSubmit,refresh:refreshCart,render:renderNative};
+    win.WLCartPricing={version:BUILD,receipt:receipt,prepareNativeSubmit:prepareNativeSubmit,deliverySubtotal:deliverySubtotal,refresh:refreshCart,render:renderNative};
     doc.documentElement.setAttribute('data-wl-merchandise-pricing-build',BUILD);
     if(employee()){win.sessionStorage.removeItem(KEY);win.sessionStorage.removeItem(CART);win.sessionStorage.removeItem(ADDRESS);}
     restore();style();
@@ -214,5 +227,5 @@
     win.setTimeout(schedule,750);win.setTimeout(schedule,1600);
     try{var manager=win.Sys?.WebForms?.PageRequestManager?.getInstance();if(manager)manager.add_endRequest(schedule);}catch(_){}
   }
-  return {boot:boot,cents:cents,money:money,readCart:readCart,nativeTotals:nativeTotals,reconcile:reconcile,lightIds:LIGHT_IDS,quoteRevisions:quoteRevisions,cleanAddressValues:cleanAddressValues};
+  return {deliveryCartSubtotal:deliveryCartSubtotal,boot:boot,cents:cents,money:money,readCart:readCart,nativeTotals:nativeTotals,reconcile:reconcile,lightIds:LIGHT_IDS,quoteRevisions:quoteRevisions,cleanAddressValues:cleanAddressValues};
 });

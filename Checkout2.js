@@ -309,6 +309,7 @@
   }
 
   async function syncFulfillmentForNativeSubmit() {
+    try { sessionStorage.removeItem(FULFILLMENT_CONFIRMATION_KEY); } catch {}
     const mode = getFulfillmentIntent() || getSaleType();
     const pickup = document.getElementById("ctl00_PageBody_SaleTypeSelector_rbCollectLater");
     const ups = document.getElementById("ctl00_PageBody_SaleTypeSelector_rbUPSDelivery");
@@ -348,11 +349,19 @@
     try {
       const saved = !!(await window.WLShippingOffer.select(mode));
       if (!saved) return false;
+      // A positive rate alone does not prove a paid delivery. Preserve a fresh
+      // native merchandise baseline so later credits cannot cancel the fee.
+      const needsDeliveryBaseline = mode === 'delivery' && !isBuyNowFrame();
+      const merchandiseSubtotalCents = needsDeliveryBaseline
+        ? await window.WLCartPricing?.deliverySubtotal?.(quote)
+        : null;
+      if (needsDeliveryBaseline && (!Number.isSafeInteger(merchandiseSubtotalCents) || merchandiseSubtotalCents < 0)) return false;
       sessionStorage.setItem(FULFILLMENT_CONFIRMATION_KEY, JSON.stringify({
         mode,
         label: mode === "ship" ? "Shipping" : "Woodson local delivery",
         amount: Number(option.amount),
         serviceName: String(option.serviceName || ""),
+        merchandiseSubtotalCents,
         ts: Date.now()
       }));
       return true;

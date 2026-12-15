@@ -657,10 +657,11 @@ test("checkout synchronizes the displayed fulfillment mode before native submit"
 test("checkout rejects every stale or zero-charge fulfillment handoff", async () => {
   const checkout = source("Checkout2.js");
 
-  function makeSync(intent, checkedId, amount = 25) {
+  function makeSync(intent, checkedId, amount = 25, frame = false) {
     let selections = 0;
     const sync = extractedFunction(checkout, "syncFulfillmentForNativeSubmit", {
       getFulfillmentIntent: () => intent,
+      isBuyNowFrame: () => frame,
       getSaleType: () => intent,
       FULFILLMENT_CONFIRMATION_KEY: "wl_confirmed_fulfillment_v1",
       document: {
@@ -668,6 +669,7 @@ test("checkout rejects every stale or zero-charge fulfillment handoff", async ()
       },
       sessionStorage: { setItem: () => {} },
       window: {
+        WLCartPricing: frame ? undefined : { deliverySubtotal: async () => 10000 },
         WLShippingOffer: {
           current: () => ({
             options: {
@@ -687,6 +689,7 @@ test("checkout rejects every stale or zero-charge fulfillment handoff", async ()
   assert.equal(staleDelivery.selections(), 0);
 
   assert.equal(await makeSync("delivery", "rbUPSDelivery").sync(), true);
+  assert.equal(await makeSync("delivery", "rbUPSDelivery", 25, true).sync(), true, "compact frames retain their own monetary gate");
   assert.equal(await makeSync("ship", "rbUPSDelivery", 0).sync(), false);
   assert.equal(await makeSync("pickup", "rbUPSDelivery").sync(), false);
   assert.equal(await makeSync("pickup", "rbCollectLater").sync(), true);

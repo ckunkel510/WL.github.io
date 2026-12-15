@@ -413,6 +413,11 @@ $(function () {
 
     const continueButton = document.getElementById(CONTINUE_ID);
     if (!continueButton) return;
+    // Saving a quote is not proof that native account/rate rules collected it.
+    // Compact checkout has its own total gate; regular checkout waits for the
+    // native charge guard and requires the net fee before any automatic post.
+    if (method === 'delivery' && window.top === window &&
+        !window.WLNativeCheckout?.checkDeliveryCharge?.(false)) return;
     if (returningToShipping()) {
       // Back must stay back. Otherwise this intermediate step sends the shopper
       // straight to payment again and makes earlier details impossible to edit.
@@ -435,7 +440,8 @@ $(function () {
     window.__wlPickupShippingAutoAdvance = true;
     addPickupProgress();
     window.setTimeout(function () {
-      if (!abandoned && document.documentElement.contains(continueButton)) continueButton.click();
+      if (!abandoned && document.documentElement.contains(continueButton) &&
+          (method !== 'delivery' || window.top !== window || window.WLNativeCheckout?.checkDeliveryCharge?.(false))) continueButton.click();
     }, 180);
   }
 
@@ -449,6 +455,8 @@ $(function () {
   } else {
     bootPickupAdvance();
   }
+
+  window.addEventListener('wl-native-checkout-ready', bootPickupAdvance);
 
   try {
     const manager = window.Sys && window.Sys.WebForms && window.Sys.WebForms.PageRequestManager

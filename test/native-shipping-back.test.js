@@ -8,6 +8,7 @@ function fixture(options={}) {
  if(options.back)storage.set('wl_native_shipping_back_v1',String(Date.now()-(options.expired?300001:0)));
  if(!options.noForward)storage.set('wl_native_shipping_forward_v1',String(Date.now()));
  const win={addEventListener(name,fn){events[name]=fn;},setTimeout:fn=>timers.push(fn),performance:{getEntriesByType:()=>[{type:options.history?'back_forward':'navigate'}]}};win.top=options.frame?{}:win;
+ if(options.verifiedDelivery)win.WLNativeCheckout={checkDeliveryCharge:()=>true};
  const control={click(){posts++;}};
  const doc={documentElement:{dataset:{},contains:()=>true},addEventListener(name,fn){events[name]=fn;},getElementById:id=>id==='wl-pickup-payment-progress'?{}:id==='ctl00_PageBody_btnContinue_DeliveryAndPromotionCodesView'&&!options.missing?control:null,querySelector:()=>options.choices?{options:[{},{}]}:null,querySelectorAll:()=>[]};
  const context=vm.createContext({window:win,document:doc,sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(k,v)=>storage.set(k,v),removeItem:key=>storage.delete(key)},getComputedStyle:()=>({display:'none'})});
@@ -47,4 +48,10 @@ test('Quick Buy retains its existing intermediary progression independent of nat
 });
 test('opening or refreshing the shipping form cannot automatically post without a fresh details continuation',()=>{
  const f=fixture({noForward:true});f.advance();assert.equal(f.posts(),0);assert.equal(f.timers.length,0);
+});
+test('local delivery never auto-continues without a verified net fee, and rechecks immediately before posting',()=>{
+ const blocked=fixture({method:'delivery'});blocked.advance();assert.equal(blocked.timers.length,0);
+ const paid=fixture({method:'delivery',verifiedDelivery:true});paid.advance();assert.equal(paid.timers.length,1);
+ paid.win.WLNativeCheckout.checkDeliveryCharge=()=>false;paid.timers[0]();assert.equal(paid.posts(),0);
+ const valid=fixture({method:'delivery',verifiedDelivery:true});valid.advance();valid.timers[0]();assert.equal(valid.posts(),1);
 });
