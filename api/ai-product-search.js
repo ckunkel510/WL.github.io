@@ -24,7 +24,7 @@ const WEBTRACK_ORIGIN = "https://webtrack.woodsonlumber.com";
 
 function setCorsHeaders(req, res) {
   const origin = String(req.headers?.origin || "");
-  if (origin === WEBTRACK_ORIGIN) {
+  if ([WEBTRACK_ORIGIN,'https://www.woodsonlumber.com','https://woodsonlumber.com'].includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -409,10 +409,28 @@ function chatProduct(product, rank) {
   return { ...result, priceBasis: 'website_session_required' };
 }
 
+function lumberMaterialChoices(ranked,query) {
+  const normalized=normalizeText(query),size=dimensionalSignature(query);
+  if(size.split('x').length!==3)return null;
+  const rest=normalizedTokens(normalized.replace(/\b\d{1,2}\s+x\s+\d{1,2}(?:\s+(?:x\s+)?0?\d{1,2})?\b/,' ')).filter(w=>!['lumber','wood','board','framing','feet','foot','ft'].includes(w)).join(' ');
+  if(rest)return null;
+  const families=new Map();
+  for(const entry of ranked){
+    if(!entry.exactDimension || !/^lumber\b/i.test(entry.product.category || ''))continue;
+    const words=normalizeText(entry.product.title+' '+entry.product.category);
+    const family=/\btreated\b/.test(words)&&!/\buntreated\b/.test(words)?'treated':/\bcedar\b/.test(words)?'cedar':/\b(?:spruce|spf|whitewood|fir)\b/.test(words)?'spruce':'framing';
+    if(!families.has(family))families.set(family,entry);
+  }
+  if(families.size<2)return null;
+  return ['framing','spruce','treated','cedar'].filter(f=>families.has(f)).map(f=>families.get(f));
+}
+
 function selectRelevantMatches(ranked, limit = 3, query = "") {
   if (!Array.isArray(ranked) || !ranked.length) return [];
   const top = ranked[0];
   if (top.exactIdentifier || ranked.length === 1) return [top];
+  const materialChoices=lumberMaterialChoices(ranked,query);
+  if(materialChoices)return materialChoices.slice(0,Math.max(1,Math.min(3,Number(limit)||3)));
 
   const second = ranked[1];
   const scoreGap = top.score - second.score;
@@ -459,8 +477,9 @@ function formatSearchResponse(query, ranked) {
   const matchType = selected[0].exactIdentifier || selected[0].exactPhrase ? "exact" : "close";
   const compatibility=caulkGunCompatibility(query);
   const postClarification=dimensionalPostRequest(query) && dimensionalSignature(query).split('x').length===2;
+  const materialClarification=!!lumberMaterialChoices(selected,query);
   const answer = [
-    postClarification ? "I found posts in that cross-section. What length and material do you need? The products below are options to review, not a confirmed selection." : compatibility ? "Here are caulk-gun options. Match the tube to the published cartridge capacity; these search results alone do not verify fit." : results.length === 1
+    materialClarification ? "These lumber options match the requested dimensions and have different materials. Which material do you need?" : postClarification ? "I found posts in that cross-section. What length and material do you need? The products below are options to review, not a confirmed selection." : compatibility ? "Here are caulk-gun options. Match the tube to the published cartridge capacity; these search results alone do not verify fit." : results.length === 1
       ? "This is the best match I found:"
       : "These are the closest matches I found, with the most relevant first:",
     ...results.map((result,index) => {
@@ -469,7 +488,7 @@ function formatSearchResponse(query, ranked) {
     }),
     ...(results.length === 1 ? detailLines(results[0], query) : [])
   ].join("\n");
-  return { success: true, hasResults: true, matchType, query, answer, results, ...(compatibility ? {compatibilityStatus:'not_verified'} : {}), ...(postClarification ? {needsClarification:true} : {}) };
+  return { success: true, hasResults: true, matchType, query, answer, results, ...(compatibility ? {compatibilityStatus:'not_verified'} : {}), ...(postClarification ? {needsClarification:true} : {}), ...(materialClarification ? {needsClarification:true,clarificationKind:'lumber_material'} : {}) };
 }
 
 function formatProductActionResponse(query, ranked, action) {

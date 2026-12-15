@@ -7,7 +7,7 @@
   else if (root) { root.WLCustomerCartHelper = api; api.client = api.boot(root); }
 })(typeof window === 'object' ? window : null, function () {
   'use strict';
-  var VERSION = '20261214-cart-helper-12';
+  var VERSION = '20261215-cart-helper-13';
   var ORIGIN = 'https://webtrack.woodsonlumber.com';
   var PENDING = 'wl_customer_cart_pending_v1';
   var RECEIPTS = 'wl_customer_cart_receipts_v1';
@@ -527,6 +527,19 @@
         publicLookups[ref.pid]=findRow(row).then(function(){var exact=row.candidates.filter(function(p){return p.pid===ref.pid;});if(exact.length===1){publicImages[ref.pid]=exact[0].imageUrl;publicProducts[ref.pid]=exact[0];}else delete publicLookups[ref.pid];});
       });
     }
+    async function importList(entries){
+      if(locked || !Array.isArray(entries) || !entries.length || entries.length>10)return false;
+      if(shopping)shopping.cancelled=true;lastRequest=null;generation++;
+      var current=shopping={rows:entries.map(function(row,i){return {index:i,original:'Item '+(i+1),query:'',quantity:String(row.quantity || ''),code:String(row.exactCode || ''),candidates:[],selected:null,status:'waiting'};}),working:true,complete:0,cancelled:false};drawList();
+      for(var i=0;i<entries.length;i++){
+        var row=current.rows[i],found=await Promise.all(entries[i].refs.map(async function(ref){var lookup={query:ref.pid,code:'',candidates:[]};try{await findRow(lookup);return lookup.candidates.find(p=>p.pid===ref.pid) || null;}catch(_){return null;}}));
+        if(shopping!==current || current.cancelled)return false;
+        row.candidates=found.filter(Boolean);row.status='done';if(row.code){var exact=row.candidates.filter(p=>p.productCode.toLowerCase()===row.code.toLowerCase());if(exact.length===1)row.selected=exact[0];}
+        if(row.selected)row.original=row.selected.productCode+' · '+row.selected.title;
+        current.complete++;drawList();
+      }
+      current.working=false;drawList();return true;
+    }
     function freshCatalog(){return catalogRefs.length && Date.now()-catalogAt>=0 && Date.now()-catalogAt<900000;}
     function publishedFacts(meta,host){
       if(!meta)return;if(meta.description)host.appendChild(element('p',meta.description));
@@ -656,7 +669,7 @@
       if(flash && Date.now()-flash<30000){surface('Cart updated');status('WebTrack confirmed the exact change. Your current cart is shown on this page.');panel.appendChild(button('Guide checkout',guide));backToChat();}
       else {var started=Number(win.sessionStorage.getItem(GUIDE));if(started && Date.now()-started<1800000 && /^\/ShoppingCart\.aspx$/i.test(win.location.pathname))guide();}
     }catch(_){}
-    return {handleMessage:handleMessage,reviewAdd:reviewAdd,rememberProducts:rememberProducts,showProducts:showProducts,listEditor:listEditor,guide:guide,resume:resume,isOpen:function(){return !!panel;},hasPendingReview:function(){return !!lastRequest || !!shopping;},close:close};
+    return {handleMessage:handleMessage,reviewAdd:reviewAdd,rememberProducts:rememberProducts,showProducts:showProducts,importList:importList,listEditor:listEditor,guide:guide,resume:resume,isOpen:function(){return !!panel;},hasPendingReview:function(){return !!lastRequest || !!shopping;},close:close};
   }
   return {version:VERSION,boot:boot,createClient:createClient,createAdapter:createAdapter,parseIntent:parseIntent,resolveLine:resolveLine,cart:cart,product:product,postData:postData,signature:signature,expected:expected,quantity:quantity,pidOf:pidOf,stage:stage,parseList:parseList,safeImage:safeImage,browseFollowup:browseFollowup,errorText:errorText};
 });

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Woodson Customer-Safe Product and Shipping Tools
-  version: 12.5.0
+  version: 12.6.0
   description: Search the current Woodson Lumber & Hardware online catalog, browse verified WebTrack product groups, and check UPS shipping for one exact product. This API exposes customer-facing data only and never exposes cost, margin, markup, profit, supplier, vendor, package dimensions, or advertising-economics data.
 
 servers:
@@ -37,7 +37,9 @@ paths:
         productCode. When a visitor explicitly asks to add, put, buy, or purchase one
         previously returned product, set action=add_to_cart and copy that result's
         productCode exactly into productCode. Never guess or alter a productCode.
-        Never use an action when multiple products remain possible.
+        Never use an action when multiple products remain possible. If your last reply
+        actually showed only one SKU, "add five of them" refers to that one SKU;
+        preserve quantity five and do not ask which product again.
         A new named product or item number always replaces earlier product context.
         Treat pronouns such as "it", "that", or "this one" as referring to the most
         recently returned single product only. Never reuse an earlier product when
@@ -54,6 +56,9 @@ paths:
 
         Numeric product prices are deliberately omitted (priceBasis=website_session_required
         and customerPriceVerified=false). Never quote or invent a product price in chat.
+        On woodsonlumber.com, the browser carries shopping requests into WebTrack with
+        verified product identifiers and quantities. Prices, cart edits and checkout then
+        use that native session. Do not claim a cart change merely from this handoff.
         Product results automatically open the Woodson visual detail view on WebTrack.
         The View product details option reopens photos, published facts and native website-session prices.
         The customer can set quantity and click Add to cart directly in that first product card;
@@ -65,12 +70,15 @@ paths:
 
         If hasResults=true, use answer for verified identity and facts, omitting numeric
         product prices from the chat reply. Include one exact verified ProductDetail URL per result for the browser callback
-        and [option] View product details. For a
+        and ONE [option] View product details after all product choices, never once per item. For a
         product-information question, answer directly from the returned description,
         features and named specifications, preserving their exact meaning and units.
         Do not add unreturned
         products, specifications, prices, availability claims, or assumptions.
-        Prefer the one best verified product. The API returns up to three choices only
+        If clarificationKind=lumber_material, show EVERY returned material option and its
+        exact SKU/URL, followed by one View product details option. Never silently select
+        treated lumber for an unqualified dimensional-lumber request.
+        Prefer the one best verified product otherwise. The API returns up to three choices only
         when the request is genuinely ambiguous, ordered with the closest match first.
         Do not print image-file URLs in the chat; the visual view renders the verified
         public images. Preserve product-details and verified product-group URLs exactly.
@@ -158,6 +166,12 @@ paths:
                   sensitiveRequest:
                     type: boolean
                     description: True when the request asks for protected internal economics. Use answer and hand off to a human.
+                  needsClarification:
+                    type: boolean
+                  clarificationKind:
+                    type: string
+                    enum: [lumber_material]
+                    description: Show all returned material choices and exact SKU/URL pairs, then ask which material is needed. Never silently select treated lumber.
                   requestedAction:
                     type: string
                     enum:
