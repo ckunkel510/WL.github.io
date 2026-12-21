@@ -51,6 +51,15 @@
     },
     "api/storefront-assist.js": {
       "maxDuration": 30
+    },
+    "api/wix-catalog-adapter.js": {
+      "maxDuration": 15
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/wix-catalog/:action*",
+      "destination": "/api/wix-catalog-adapter?action=:action*"
+    }
+  ]
 }
