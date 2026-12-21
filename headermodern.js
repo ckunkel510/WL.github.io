@@ -7,6 +7,8 @@
   var DEBUG = false; // Set to true only when actively troubleshooting.
   var MAIN_SITE = "https://www.woodsonlumber.com";
   var WEBTRACK = "https://webtrack.woodsonlumber.com";
+  // Temporary. Switch off and republish when charge-account payments resume.
+  var CHARGE_ACCOUNT_OUTAGE = true;
   var LOCATIONS_URL = MAIN_SITE + "/stores";
   var STATE_BRIDGE_MODE = /(?:^|[?&])wlHeaderBridge=1(?:&|$)/i.test(window.location.search || "") && window.parent !== window;
   // Keep the hosted filename neutral. Common privacy filters block filenames
@@ -85,6 +87,68 @@
         window.parent.location.origin === window.location.origin &&
         window.parent.document.querySelector("#wl-buy-now iframe.bn-frame")?.contentWindow === window;
     } catch (_) { return false; }
+  }
+
+  function showChargeAccountOutage() {
+    if (!CHARGE_ACCOUNT_OUTAGE || window.top !== window || window.location.origin !== WEBTRACK) return;
+    var path = window.location.pathname.toLowerCase();
+    if (!/^\/(accountinfo_r|statements_r|invoices_r|accountpayment_r)\.aspx$/.test(path)) return;
+
+    // Use the current page only. Cash reloads share the payment URL, and a
+    // stored account type can belong to a previous customer on this browser.
+    if (document.querySelector('#ctl00_PageBody_btnLoadCashAccountBalance, #wl-top-pay[href*="ReloadBalance"]')) return;
+    if (path === "/accountinfo_r.aspx") {
+      if (!document.querySelector('#GetInterimStatementLink, #ctl00_PageBody_AgingTable_AgingGrid, #wl-top-pay[href*="MakePayment"]')) return;
+    } else if (path === "/statements_r.aspx") {
+      if (!document.querySelector('#ctl00_PageBody_StatementsDataGrid [data-act="pay"]')) return;
+    } else if (path === "/invoices_r.aspx") {
+      if (!document.querySelector('#ctl00_PageBody_InvoicesGrid tr:is([data-status="open"],[data-status="partial"])')) return;
+    } else if (!document.getElementById("wl-charge-outage-notice")) {
+      if (document.querySelector("table.paymentDataTable, body.wl-payment-success, body.wl-payment-cash")) return;
+      var headings = document.querySelectorAll(".bodyFlexItem.listPageHeader, h1, h2, .pageHeader, .panelHeader");
+      if (Array.from(headings).some(function (el) { return /load cash account balance/i.test(cleanLabel(el.textContent)); })) return;
+      if (!document.querySelector("#ctl00_PageBody_RemittanceAdviceTextBox, #ctl00_PageBody_accountsTransactionsPanel")) return;
+      var amount = document.getElementById("ctl00_PageBody_PaymentAmountTextBox");
+      var payment = amount && amount.closest(".bodyFlexContainer, .mainContents, #MainLayoutRow");
+      if (!payment) return;
+
+      // Replace just the payment UI, leaving the surrounding WebForms form,
+      // header, search and account navigation intact. Never forward URL data.
+      var notice = document.createElement("section");
+      notice.id = "wl-charge-outage-notice";
+      notice.setAttribute("aria-labelledby", "wl-charge-outage-title");
+      notice.style.cssText = "box-sizing:border-box;width:100%;max-width:620px;margin:32px auto;padding:clamp(18px,4vw,32px);background:#fff;border:1px solid #dfd9d7;border-top:4px solid #720018;border-radius:8px;color:#272527;font:16px/1.55 Arial,sans-serif";
+      // The legacy wizard can append these shortcuts outside the payment
+      // container after DOM ready. Scope their removal to this notice's lifetime.
+      notice.innerHTML =
+        '<style>#wlQuickWidget, #wlTopBar { display:none !important }</style>' +
+        '<h1 id="wl-charge-outage-title" style="margin:0;color:#540012;font:bold clamp(22px,4vw,28px)/1.2 Arial,sans-serif">Please check back soon</h1>' +
+        '<p style="margin:14px 0 22px">Our payment processor is experiencing an outage. You can still view your charge account, but you can’t make a payment online right now.</p>' +
+        '<a href="/AccountInfo_R.aspx" style="display:inline-block;padding:12px 18px;background:#720018;color:#fff;border-radius:5px;font-weight:bold;text-decoration:underline">Back to My Account</a>';
+      payment.replaceChildren(notice);
+    }
+
+    var header = document.getElementById("PageHeaderDiv") || document.getElementById("siteHeaderContent");
+    if (!header || document.getElementById("wl-charge-outage-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "wl-charge-outage-banner";
+    banner.setAttribute("role", "status");
+    banner.style.cssText = "box-sizing:border-box;width:100%;padding:10px 16px;background:#fff3d6;color:#502d0b;border-bottom:1px solid #dfbb76;font:15px/1.45 Arial,sans-serif;text-align:center;white-space:normal";
+    banner.innerHTML = "<strong>Online charge account payments are temporarily unavailable.</strong> Our payment processor is experiencing an outage.";
+    header.appendChild(banner);
+  }
+
+  function watchChargePaymentEntries() {
+    // Invoice status and statement actions may arrive after the header is complete.
+    if (!CHARGE_ACCOUNT_OUTAGE || window.top !== window || window.location.origin !== WEBTRACK ||
+        !/^\/(invoices_r|statements_r)\.aspx$/i.test(window.location.pathname)) return;
+    var grid = document.querySelector("#ctl00_PageBody_InvoicesGrid, #ctl00_PageBody_StatementsDataGrid");
+    if (!grid || document.getElementById("wl-charge-outage-banner")) return;
+    var observer = new MutationObserver(function () {
+      showChargeAccountOutage();
+      if (document.getElementById("wl-charge-outage-banner")) observer.disconnect();
+    });
+    observer.observe(grid, { subtree: true, childList: true, attributeFilter: ["data-status"] });
   }
 
   function isSmoothAccountExperience() {
@@ -3918,6 +3982,7 @@
   function run() {
     var changed = false;
 
+    showChargeAccountOutage();
     loadEmployeeCustomerPanel();
     changed = injectStyles() || changed;
     changed = normalizeHeaderContainers() || changed;
@@ -3981,6 +4046,7 @@
     // The existing identity script may finish after DOM ready on a new sign-in.
     window.setTimeout(loadBuyNowPilot, 1800);
     var firstRun = run();
+    watchChargePaymentEntries();
     loadHolidayShop();
     if (firstRun.complete) return;
 
