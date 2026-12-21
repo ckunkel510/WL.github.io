@@ -63,7 +63,8 @@ function createHandler({ load = getAiCatalogProducts, env = process.env, now = D
         return send(res, 200, { collections: !ids?.length || ids.includes(COLLECTION_ID) ? [collection()] : [] });
       }
       const source = await load();
-      if (!source?.fresh || !source.active || !source.products?.length) {
+      if (!source?.fresh || !source.active || !source.products?.length ||
+          (source.active.storedProducts && source.products.length !== Number(source.active.storedProducts))) {
         return send(res, 503, { message: 'A fresh verified merchant catalog is not available' });
       }
       const queryRequest = action === 'v3/items/count'

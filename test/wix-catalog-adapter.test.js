@@ -33,6 +33,17 @@ test('each current SKU remains an independent CMS item without exposing internal
   assert.ok(collection().fields.every(f => f.capabilities.queryOperators.every(
     op => ['EQ','NE','GT','GTE','LT','LTE','STARTS_WITH','ENDS_WITH','CONTAINS','EXISTS','HAS_SOME'].includes(op))));
 });
+test('a filtered title keeps the SKU available without leaking the filtered value', () => {
+  for (const title of ['Marshalltown Margin Trowel', 'ProFIt Fence Staples', 'supplier cost $5', '']) {
+    const row = catalogItem(product(314199, { title }), now);
+    assert.equal(row.title, 'SKU SKU314199');
+    assert.equal(row.productId, 314199);
+  }
+});
+test('partial storage reads cannot silently shrink the CMS collection', async () => {
+  const handler = createHandler({ env, now: () => now, load: async () => ({ active: { storedProducts: 2 }, fresh: true, products: [product(1)] }) });
+  assert.equal((await call(handler, 'v3/items/count', signed({ collectionId: 'Products' }))).code, 503);
+});
 test('expired individual observations keep identity while withdrawing prices and availability', () => {
   const row = catalogItem(product(1, { updatedAt: '2026-12-18T08:00:00Z', salePrice: 0.5 }), now);
   assert.equal(row._id, '1'); assert.equal(row.priceValue, null); assert.equal(row.availability, 'unknown'); assert.equal(row.sourceCurrent, false);
