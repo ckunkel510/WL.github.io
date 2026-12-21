@@ -54,7 +54,8 @@ function createHandler({ load = getAiCatalogProducts, env = process.env, now = D
         return send(res, 405, { message: 'This catalog connection is read-only' });
       }
       const request = verifyRequest(await tokenBody(req), env, now());
-      if (action === 'v3/capabilities/get') return send(res, 200, { supportsCollectionModifications: false, supportedFieldTypes: [] });
+      if (action === 'v3/capabilities/get') return send(res, 200, { supportsCollectionModifications: false,
+        supportedFieldTypes: [...new Set(collection().fields.map((f) => f.type))] });
       if (action === 'v3/provision') return send(res, 200, { protocolVersion: 3, adapterVersion: 'woodson-read-only-1' });
       if (action.startsWith('v3/collections/')) {
         const ids = request.collectionIds;

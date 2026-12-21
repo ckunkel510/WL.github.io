@@ -28,7 +28,10 @@ test('each current SKU remains an independent CMS item without exposing internal
   assert.equal(row.productCode, 'SKU3838'); assert.equal(row.sourceCurrent, true);
   assert.ok(!Object.keys(row).some((key) => /cost|margin|supplier/i.test(key)));
   assert.equal(collection().capabilities.dataOperations.join(','), 'QUERY,COUNT');
-  assert.deepEqual(collection().capabilities.collectionOperations, []);
+  assert.equal(collection().permissions.read, 'ADMIN');
+  assert.equal(collection().pagingMode, 'OFFSET');
+  assert.ok(collection().fields.every(f => f.capabilities.queryOperators.every(
+    op => ['EQ','NE','GT','GTE','LT','LTE','STARTS_WITH','ENDS_WITH','CONTAINS','EXISTS','HAS_SOME'].includes(op))));
 });
 test('expired individual observations keep identity while withdrawing prices and availability', () => {
   const row = catalogItem(product(1, { updatedAt: '2026-12-18T08:00:00Z', salePrice: 0.5 }), now);
