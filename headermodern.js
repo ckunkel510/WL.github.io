@@ -8,7 +8,7 @@
   var MAIN_SITE = "https://www.woodsonlumber.com";
   var WEBTRACK = "https://webtrack.woodsonlumber.com";
   // Temporary. Switch off and republish when charge-account payments resume.
-  var CHARGE_ACCOUNT_OUTAGE = true;
+  var CHARGE_ACCOUNT_OUTAGE = false;
   var LOCATIONS_URL = MAIN_SITE + "/stores";
   var STATE_BRIDGE_MODE = /(?:^|[?&])wlHeaderBridge=1(?:&|$)/i.test(window.location.search || "") && window.parent !== window;
   // Keep the hosted filename neutral. Common privacy filters block filenames
